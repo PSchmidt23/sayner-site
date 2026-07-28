@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["25RC553RGP.com.patrickschmidt.archive"],
+        "components": [
+          {
+            "/": "/open/*",
+            "comment": "Shared memories open directly in Sayner"
+          },
+          {
+            "/": "/open",
+            "comment": "Shared memories open directly in Sayner"
+          }
+        ]
+      }
+    ]
+  }
+}
