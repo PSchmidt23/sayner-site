@@ -11,6 +11,14 @@
           {
             "/": "/open",
             "comment": "Shared memories open directly in Sayner"
+          },
+          {
+            "/": "/join/*",
+            "comment": "Invitations open the app and join the house"
+          },
+          {
+            "/": "/join",
+            "comment": "Invitations open the app and join the house"
           }
         ]
       }
