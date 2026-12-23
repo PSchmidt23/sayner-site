@@ -1,0 +1,114 @@
+/* One stylesheet for every page. No outside fonts, nothing loaded from
+   anywhere else. Colors that differ between the two names come from the
+   build (website/build.py). */
+:root {
+  color-scheme: light dark;
+  --paper: #f8f1e4; --ink: #22302c; --soft: #5b6660; --line: #e5dbc8; --tint: #e5eadd; --button: #1f4d45; --on-button: #fffaf0; --link: #1f4d45; --mark: #1f4d45; --shade: rgba(31,77,69,.35);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #101916; --ink: #f8f1e4; --soft: #b3bcb3; --line: #2b3833; --tint: #1b2a25; --button: #f8f1e4; --on-button: #1f4d45; --link: #f0b49f; --mark: #f8f1e4; --shade: rgba(0,0,0,.6); }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; min-height: 100dvh;
+  display: flex; flex-direction: column;
+  background: var(--paper); color: var(--ink);
+  overflow-wrap: break-word;
+  font: 1.1875rem/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+h1, h2, h3, .term { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; text-wrap: balance; overflow-wrap: anywhere; }
+h1 { font-size: clamp(2.25rem, 1.75rem + 2.2vw, 3.375rem); line-height: 1.12; letter-spacing: -.01em; margin: 0 0 1.25rem; }
+h2 { font-size: clamp(1.75rem, 1.5rem + 1.2vw, 2.25rem); line-height: 1.2; margin: 0 0 .75rem; }
+p { margin: 0 0 1rem; text-wrap: pretty; }
+a { color: var(--link); text-underline-offset: .18em; text-decoration-thickness: 1px; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--link); outline-offset: 4px; border-radius: 4px; }
+img, svg { display: block; }
+.wrap { width: 100%; max-width: 66rem; margin: 0 auto; padding: 0 1.5rem; }
+main { flex: 1; }
+
+/* Top and bottom of every page */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1.5rem; padding-top: 1.25rem; padding-bottom: 1.25rem; }
+.brand { display: inline-flex; align-items: center; gap: .625rem; min-height: 2.75rem; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 1.25rem; }
+.brand img { width: 2.25rem; height: 2.25rem; border-radius: .5rem; }
+.brand svg { width: auto; height: 2.25rem; }
+.links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; font-size: 1.0625rem; }
+.links a { padding: .5rem 0; color: var(--soft); }
+.links a:hover { color: var(--link); }
+.bottom { border-top: 1px solid var(--line); margin-top: 5rem; padding: 1.5rem 0 2.5rem; color: var(--soft); font-size: 1rem; }
+.bottom .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space-between; }
+.bottom p { margin: 0; }
+.bottom a { color: inherit; }
+.bottom nav { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
+
+.button {
+  display: inline-block; padding: .9375rem min(1.75rem, 8vw); border-radius: 999px;
+  background: var(--button); color: var(--on-button); font-weight: 600; text-decoration: none; text-align: center;
+}
+.button:hover { filter: brightness(1.08); }
+.button:focus-visible { border-radius: 999px; }
+.small { font-size: 1.0625rem; color: var(--soft); }
+
+/* Front page */
+.hero, .show, .start { grid-template-columns: minmax(0, 1fr); }
+.hero { display: grid; gap: 3rem; padding-top: 2rem; padding-bottom: 4rem; }
+.hero .lead { font-size: 1.3125rem; line-height: 1.5; max-width: 32rem; margin-bottom: 1.75rem; }
+.hero .small { margin: .875rem 0 0; }
+.screen { border-radius: 2.25rem; border: 1px solid var(--line); overflow: hidden; box-shadow: 0 1.25rem 3rem -1rem var(--shade); }
+.screen img, .piece img, .years img { width: 100%; height: auto; }
+.hero .screen { width: min(100%, 19rem); margin: 0 auto; }
+.show { display: grid; gap: 1.5rem; padding-top: 2.5rem; padding-bottom: 2.5rem; align-items: center; }
+.show p { max-width: 30rem; }
+.piece { border-radius: 1.25rem; border: 1px solid var(--line); overflow: hidden; }
+.years { display: grid; gap: .75rem; }
+/* The app's own corners, a hair rounder so no white shows in the dark. */
+.years img { border-radius: 5.4% / 8.1%; }
+.for { padding-top: 3.5rem; padding-bottom: 3rem; }
+.for dl { margin: 1.5rem 0 0; }
+.for dl > div { border-top: 1px solid var(--line); padding: 1.25rem 0; }
+.for dt { font-size: 1.375rem; }
+.for dd { margin: .25rem 0 0; max-width: 36rem; }
+.private { background: var(--tint); padding: 3.5rem 0; margin: 2rem 0 0; }
+.private ul { margin: 1.25rem 0 1.5rem; padding: 0; list-style: none; display: grid; gap: 1.25rem 3rem; }
+.private li strong { display: block; }
+.private p { max-width: 40rem; }
+.start { padding-top: 3.5rem; display: grid; gap: 2.5rem 4rem; }
+.start h2 { font-size: 1.625rem; }
+@media (min-width: 48rem) {
+  .hero { grid-template-columns: 1.15fr .85fr; align-items: center; padding-top: 3rem; }
+  .show { grid-template-columns: 1fr 1fr; gap: 4.5rem; padding-top: 3.5rem; padding-bottom: 3.5rem; }
+  .show.flip > :first-child { order: 2; }
+  .for dl > div { display: grid; grid-template-columns: 14rem 1fr; gap: 2rem; align-items: baseline; }
+  .for dd { margin: 0; }
+  .private ul, .start { grid-template-columns: 1fr 1fr; }
+}
+
+/* Pages made of text: privacy and support */
+.text { max-width: 43rem; padding-top: 1.5rem; }
+.text h1 { font-size: clamp(2.125rem, 1.6rem + 2.2vw, 2.875rem); margin-bottom: .75rem; }
+.text h2 { font-size: 1.5625rem; margin: 2.75rem 0 .75rem; }
+.text ul, .text ol { padding-left: 1.375rem; margin: 0 0 1rem; }
+.text li { margin-bottom: .625rem; }
+.text .date { color: var(--soft); }
+.contact { background: var(--tint); border-radius: 1.25rem; padding: 1.5rem; margin: 1.75rem 0 1rem; }
+.contact p:last-child { margin-bottom: 0; }
+.contact .address { font-size: 1.3125rem; font-weight: 600; overflow-wrap: anywhere; }
+details { border-top: 1px solid var(--line); }
+details:last-of-type { border-bottom: 1px solid var(--line); }
+summary { padding: 1rem 0; font-weight: 600; cursor: pointer; }
+details > :nth-child(2) { margin-top: 0; }
+details > :last-child { padding-bottom: 1rem; margin-bottom: 0; }
+
+/* Invitation, shared memory, page not found */
+.card { width: 100%; max-width: 28rem; margin: auto; padding: 1.5rem 1.25rem 2.5rem; text-align: center; flex: none; }
+.card .tile { aspect-ratio: 16 / 9; border-radius: 1.25rem; background: var(--tint); color: var(--mark); display: grid; place-items: center; margin-bottom: 1.75rem; }
+.card .tile svg { width: 26%; }
+.card h1 { font-size: 2.125rem; margin-bottom: .75rem; }
+.card .button { display: block; margin: 1.5rem 0; }
+.card ol { text-align: left; margin: 0 0 1.5rem; padding-left: 1.5rem; }
+.card li { margin-bottom: .5rem; }
+.card .code { font: 600 1.75rem/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; background: var(--tint); border-radius: .875rem; padding: .625rem .5rem; margin: 0 0 1.5rem; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.card .note { border-top: 1px solid var(--line); padding-top: 1.25rem; font-size: 1.0625rem; color: var(--soft); }
+.card .kind { background: var(--tint); border-radius: 1.25rem; padding: 1.25rem; text-align: left; margin-bottom: 1.5rem; }
+.card .kind p:last-child { margin-bottom: 0; }
+[hidden] { display: none !important; }
