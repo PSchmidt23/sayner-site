@@ -3,7 +3,7 @@
    build (website/build.py). */
 :root {
   color-scheme: light dark;
-  --paper: #fcfaf6; --ink: #23243a; --soft: #5c5d70; --line: #e5e3e6; --tint: #eceefa; --button: #3a3fa6; --on-button: #ffffff; --link: #3a3fa6; --mark: #3a3fa6; --shade: rgba(35,36,58,.35);
+  --paper: #ffffff; --ink: #23243a; --soft: #5c5d70; --line: #e6e6ec; --tint: #eceefa; --button: #3a3fa6; --on-button: #ffffff; --link: #3a3fa6; --mark: #3a3fa6; --shade: rgba(35,36,58,.35);
 }
 @media (prefers-color-scheme: dark) {
   :root { --paper: #12131b; --ink: #f1f1f8; --soft: #b5b7c7; --line: #2d2f40; --tint: #1d1f2e; --button: #eef0ff; --on-button: #2f348f; --link: #b3bbff; --mark: #eef0ff; --shade: rgba(0,0,0,.6); }
@@ -17,7 +17,7 @@ body {
   overflow-wrap: break-word;
   font: 1.1875rem/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
-h1, h2, h3, .term { font-weight: 700; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+h1, h2, h3, .term { font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
 h1 { font-size: clamp(2.25rem, 1.75rem + 2.2vw, 3.375rem); line-height: 1.12; letter-spacing: -.01em; margin: 0 0 1.25rem; }
 h2 { font-size: clamp(1.75rem, 1.5rem + 1.2vw, 2.25rem); line-height: 1.2; margin: 0 0 .75rem; }
 p { margin: 0 0 1rem; text-wrap: pretty; }
@@ -28,6 +28,7 @@ img, svg { display: block; }
 main { flex: 1; }
 
 /* Top and bottom of every page */
+.wrap.top, .bottom .wrap { max-width: 80rem; }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1.5rem; padding-top: 1.25rem; padding-bottom: 1.25rem; }
 .brand { display: inline-flex; align-items: center; gap: .625rem; min-height: 2.75rem; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 1.25rem; }
 .brand img { width: 2.25rem; height: 2.25rem; border-radius: .5rem; }
@@ -36,7 +37,7 @@ main { flex: 1; }
 .links a { padding: .5rem 0; color: var(--soft); }
 .links a:hover { color: var(--link); }
 .bottom { border-top: 1px solid var(--line); margin-top: 5rem; padding: 1.5rem 0 2.5rem; color: var(--soft); font-size: 1rem; }
-.bottom .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space-between; }
+.bottom .wrap, .bottom .wide { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space-between; }
 .bottom p { margin: 0; }
 .bottom a { color: inherit; }
 .bottom nav { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
@@ -49,16 +50,49 @@ main { flex: 1; }
 .button:focus-visible { border-radius: 999px; }
 .small { font-size: 1.0625rem; color: var(--soft); }
 
-/* Front page */
-.hero { grid-template-columns: minmax(0, 1fr); }
-.hero { display: grid; gap: 3rem; padding-top: 2rem; padding-bottom: 4rem; }
-.hero .lead { font-size: 1.3125rem; line-height: 1.5; max-width: 32rem; margin-bottom: 1.75rem; }
-.hero .small { margin: .875rem 0 0; }
-.screen { border-radius: 2.25rem; border: 1px solid var(--line); overflow: hidden; box-shadow: 0 1.25rem 3rem -1rem var(--shade); }
-.screen img { width: 100%; height: auto; }
-.hero .screen { width: min(100%, 19rem); margin: 0 auto; }
+/* Front page. The phone stands in front of one big photo; each album below is
+   a heading of a few words and a set of photos. */
+.wide { width: 100%; max-width: 80rem; margin: 0 auto; padding-left: 1.5rem; padding-right: 1.5rem; }
+.hero { position: relative; padding-top: 1rem; }
+.hero .words { padding: 0 1.5rem 2rem; }
+.hero h1 { font-size: min(clamp(2.875rem, 1.6rem + 6.2vw, 6.25rem), 21vw); line-height: 1; letter-spacing: -.035em; margin-bottom: 1.25rem; }
+.lead { font-size: 1.3125rem; line-height: 1.4; color: var(--soft); margin-bottom: 1.5rem; }
+.view img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; background: var(--tint); }
+.phone { width: min(60%, 17rem); margin: -46% auto 0; position: relative; padding: .4375rem; border-radius: 2.625rem; background: #0b0b0f; box-shadow: 0 0 0 1px rgba(255,255,255,.16), 0 1.5rem 3rem -.75rem rgba(0,0,0,.5); }
+.phone img { width: 100%; height: auto; border-radius: 2.25rem; }
+
+.album { padding-top: 5.5rem; }
+.album h2 { font-size: min(clamp(2.25rem, 1.6rem + 2.6vw, 3.75rem), 17vw); line-height: 1.05; letter-spacing: -.03em; margin: 0; }
+.album .words p { font-size: 1.3125rem; line-height: 1.4; color: var(--soft); margin: .375rem 0 1.25rem; }
+.photos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .375rem; margin: 0 -1.5rem; }
+.photos img { grid-column: span 3; width: 100%; height: 100%; aspect-ratio: 1; object-fit: cover; background: var(--tint); }
+.one img:first-child { grid-column: 1 / -1; aspect-ratio: 4 / 3; }
+.two img { aspect-ratio: 3 / 4; }
+.two img:nth-child(2), .two img:nth-child(3) { aspect-ratio: 1; }
+.three img { grid-column: span 2; }
+.three img:first-child { grid-column: 1 / -1; aspect-ratio: 4 / 3; }
+
+.facts { list-style: none; margin-top: 5.5rem; margin-bottom: 0; display: grid; gap: .25rem; font-size: 1.3125rem; font-weight: 600; }
+
 @media (min-width: 48rem) {
-  .hero { grid-template-columns: 1.15fr .85fr; align-items: center; padding-top: 3rem; }
+  .hero { display: grid; grid-template-columns: minmax(1.5rem, 1fr) minmax(0, 50rem) minmax(0, 27rem) minmax(1.5rem, 1fr); padding-top: 0; }
+  .hero .words { grid-area: 1 / 2 / 2 / 3; padding: 3.5rem 0 4rem; }
+  .view { grid-area: 2 / 1 / 3 / -1; }
+  .view img { aspect-ratio: auto; height: clamp(26rem, 48vw, 46rem); }
+  .phone { grid-area: 1 / 3 / 3 / 4; justify-self: end; align-self: start; width: clamp(14.5rem, 25vw, 20rem); margin: 1rem 0 3rem; }
+  .album { padding-top: 7.5rem; }
+  .album .words { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 2rem; margin-bottom: 1.5rem; }
+  .album .words p { margin: 0; }
+  .photos { margin: 0; gap: .5rem; border-radius: 1.5rem; overflow: hidden; }
+  .one .photos { grid-template-rows: 1fr 1fr; }
+  .one img:first-child { grid-area: 1 / 1 / 3 / 5; aspect-ratio: auto; }
+  .one img { grid-column: span 2; }
+  .two .photos { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; }
+  .two img { grid-column: auto; }
+  .two img:first-child { grid-area: 1 / 1 / 3 / 2; aspect-ratio: auto; }
+  .two img:last-child { grid-area: 1 / 3 / 3 / 4; aspect-ratio: auto; }
+  .three img:first-child { aspect-ratio: 2 / 1; }
+  .facts { margin-top: 7.5rem; grid-template-columns: repeat(3, auto); justify-content: space-between; }
 }
 
 /* Pages made of text: privacy and support */
@@ -77,18 +111,26 @@ summary { padding: 1rem 0; font-weight: 600; cursor: pointer; }
 details > :nth-child(2) { margin-top: 0; }
 details > :last-child { padding-bottom: 1rem; margin-bottom: 0; }
 
-/* Invitation, shared memory, page not found */
-.card { width: 100%; max-width: 28rem; margin: auto; padding: 1.5rem 1.25rem 2.5rem; text-align: center; flex: none; }
-.card .tile { aspect-ratio: 16 / 9; border-radius: 1.25rem; background: var(--tint); color: var(--mark); display: grid; place-items: center; margin-bottom: 1.75rem; }
-.card .tile svg { width: 26%; }
-.card h1 { font-size: 2.125rem; margin-bottom: .75rem; }
-.card .button { display: block; margin: 1.5rem 0; }
+/* Invitation, shared memory, page not found. A photo on top; beside the words
+   on a wide screen. */
+.card { width: 100%; max-width: 28rem; margin: auto; padding: .5rem 1.25rem 2.5rem; text-align: center; flex: none; }
+.card .tile { margin: 0 0 1.75rem; }
+.card .tile img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 1.5rem; background: var(--tint); }
+.card h1 { font-size: clamp(2.375rem, 1.9rem + 2vw, 3.25rem); line-height: 1.05; letter-spacing: -.03em; margin-bottom: .5rem; }
+.card .button { display: block; margin: 1.25rem 0; }
 .card ol { text-align: left; margin: 0 0 1.5rem; padding-left: 1.5rem; }
 .card li { margin-bottom: .5rem; }
-.card .code { font: 600 1.75rem/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; background: var(--tint); border-radius: .875rem; padding: .625rem .5rem; margin: 0 0 1.5rem; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.card .code { font: 600 min(1.75rem, 11vw)/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; background: var(--tint); border-radius: .875rem; padding: .625rem .5rem; margin: 0 0 1.5rem; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 .card .note { border-top: 1px solid var(--line); padding-top: 1.25rem; font-size: 1.0625rem; color: var(--soft); }
 .card .kind { background: var(--tint); border-radius: 1.25rem; padding: 1.25rem; text-align: left; margin-bottom: 1.5rem; }
 .card .kind p:last-child { margin-bottom: 0; }
 .button.second { background: var(--tint); color: inherit; }
 .plain { font: inherit; font-size: 1.0625rem; color: inherit; background: none; border: 0; text-decoration: underline; padding: .75rem; cursor: pointer; }
+@media (min-width: 56rem) {
+  .card.pair { max-width: 80rem; display: grid; grid-template-columns: 1.25fr 1fr; gap: 4.5rem; align-items: center; text-align: left; padding: 0 1.5rem 3rem; }
+  .card.pair .tile { margin: 0; }
+  .card.pair .tile img { aspect-ratio: auto; height: min(40rem, calc(100vh - 9rem)); }
+  .card.pair > div:last-child { max-width: 24rem; }
+  .card.pair .code { padding-left: 1.25rem; }
+}
 [hidden] { display: none !important; }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bumbs: shared photo albums</title>
 <meta name="description" content="Shared photo albums. Private and free.">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fcfaf6">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12131b">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -18,30 +18,69 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Bumbs logo">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/style.css?v=0f7874cb">
+<link rel="stylesheet" href="/style.css?v=6b3f0aab">
 </head>
 <body>
-<header class="wrap top">
+<header class="wide top">
   <a class="brand" href="/" aria-label="Bumbs, home"><svg width="118" height="36" aria-hidden="true" viewBox="0 0 873 266"><g transform="scale(0.3415) translate(-206 -118)"><defs><linearGradient id="bumbs0" gradientUnits="userSpaceOnUse" x1="206" y1="346" x2="818" y2="894"><stop stop-color="#4AA3FF"/><stop offset="1" stop-color="#6A4FE0"/></linearGradient><linearGradient id="bumbs1" gradientUnits="userSpaceOnUse" x1="253" y1="270" x2="771" y2="322"><stop stop-color="#6FD068"/><stop offset="1" stop-color="#23A06C"/></linearGradient><linearGradient id="bumbs2" gradientUnits="userSpaceOnUse" x1="300" y1="194" x2="724" y2="246"><stop stop-color="#FFD044"/><stop offset="1" stop-color="#FCA32B"/></linearGradient><linearGradient id="bumbs3" gradientUnits="userSpaceOnUse" x1="347" y1="118" x2="677" y2="170"><stop stop-color="#FF7759"/><stop offset="1" stop-color="#EC3D69"/></linearGradient></defs><rect x="253" y="270" width="518" height="52" rx="26" fill="url(#bumbs1)"/><rect x="300" y="194" width="424" height="52" rx="26" fill="url(#bumbs2)"/><rect x="347" y="118" width="330" height="52" rx="26" fill="url(#bumbs3)"/><rect x="206" y="346" width="612" height="548" rx="140" fill="url(#bumbs0)"/><path transform="translate(373.1 662.1) scale(0.425)" fill="#FFFFFF" d="M0 0V-434A86 86 0 0 1 172 -434V-350.31A44 44 0 0 0 228.74 -308.2A322 322 0 1 1 0 0ZM208 -10A128 128 0 1 0 464 -10A128 128 0 1 0 208 -10Z"/></g><g transform="translate(263.0 165)"><g fill="var(--mark)"><path transform="translate(0 0)" d="M0 50V-34A25 25 0 0 1 50 -34V1.5A56 50 0 1 1 0 50ZM47 51A13 13 0 1 0 73 51A13 13 0 1 0 47 51Z"/><path transform="translate(118 0)" d="M0 25A25 25 0 0 1 25 0H38A9 9 0 0 1 47 9V50A5 5 0 0 0 57 50V9A9 9 0 0 1 66 0H79A25 25 0 0 1 104 25V52A48 48 0 0 1 56 100H48A48 48 0 0 1 0 52Z"/><path transform="translate(228 0)" d="M0 46A46 46 0 0 1 82 17.5A46 46 0 0 1 164 46V80A20 20 0 0 1 144 100H134A20 20 0 0 1 114 80V50A5 5 0 0 0 104 50V80A20 20 0 0 1 84 100H80A20 20 0 0 1 60 80V50A5 5 0 0 0 50 50V80A20 20 0 0 1 30 100H20A20 20 0 0 1 0 80Z"/><path transform="translate(398 0)" d="M0 50V-34A25 25 0 0 1 50 -34V1.5A56 50 0 1 1 0 50ZM47 51A13 13 0 1 0 73 51A13 13 0 1 0 47 51Z"/><path transform="translate(516 0)" d="M31 0H77A14 14 0 0 1 77 28H47A5 5 0 0 0 47 38H63A31 31 0 0 1 63 100H17A14 14 0 0 1 17 72H47A5 5 0 0 0 47 62H31A31 31 0 0 1 31 0Z"/></g></g></svg></a>
-  <nav class="links" aria-label="Pages"><a href="/support/">Support</a><a href="/privacy/">Privacy</a></nav>
 </header>
 <main>
-  <section class="wrap hero">
-    <div>
+  <section class="hero">
+    <div class="words">
       <h1>Shared photo albums.</h1>
       <p class="lead">Private. Invite only. Free.</p>
       <a class="button" href="https://apps.apple.com/app/id6789758298">Get the app</a>
     </div>
-    <div class="screen">
+    <picture class="view">
+      <source media="(min-width: 48rem)" srcset="/images/hero-wide-1200.webp 1200w, /images/hero-wide-2000.webp 2000w" sizes="100vw" width="2000" height="1000">
+      <img src="/images/hero-tall-1080.webp" srcset="/images/hero-tall-720.webp 720w, /images/hero-tall-1080.webp 1080w" sizes="100vw" width="1080" height="1080" alt="" fetchpriority="high">
+    </picture>
+    <!-- The app's screen: replace home-light.webp and home-dark.webp (720 x 1565) to change it. -->
+    <div class="phone">
       <picture>
         <source srcset="/images/home-dark.webp" media="(prefers-color-scheme: dark)">
-        <img src="/images/home-light.webp" width="720" height="1565" alt="A made-up collection in Bumbs, with its cover and albums.">
+        <img src="/images/home-light.webp" width="720" height="1565" alt="Bumbs on an iPhone: a cover photo, albums and posts.">
       </picture>
     </div>
   </section>
+
+  <section class="wide album one">
+    <div class="words"><h2>Weddings</h2><p>Everyone’s photos, one album.</p></div>
+    <div class="photos">
+      <img src="/images/wedding-1-1200.webp" srcset="/images/wedding-1-640.webp 640w, /images/wedding-1-1200.webp 1200w" sizes="(min-width: 80rem) 50rem, (min-width: 48rem) 65vw, 100vw" width="1200" height="900" alt="" loading="lazy" decoding="async">
+      <img src="/images/wedding-2-1200.webp" srcset="/images/wedding-2-640.webp 640w, /images/wedding-2-1200.webp 1200w" sizes="(min-width: 80rem) 25rem, (min-width: 48rem) 33vw, 50vw" width="900" height="900" alt="" loading="lazy" decoding="async">
+      <img src="/images/wedding-3-1200.webp" srcset="/images/wedding-3-640.webp 640w, /images/wedding-3-1200.webp 1200w" sizes="(min-width: 80rem) 25rem, (min-width: 48rem) 33vw, 50vw" width="900" height="900" alt="" loading="lazy" decoding="async">
+    </div>
+  </section>
+
+  <section class="wide album two">
+    <div class="words"><h2>Trips</h2><p>Everyone adds.</p></div>
+    <div class="photos">
+      <img src="/images/trip-1-1200.webp" srcset="/images/trip-1-640.webp 640w, /images/trip-1-1200.webp 1200w" sizes="(min-width: 80rem) 25rem, (min-width: 48rem) 33vw, 50vw" width="900" height="1200" alt="" loading="lazy" decoding="async">
+      <img src="/images/trip-2-1200.webp" srcset="/images/trip-2-640.webp 640w, /images/trip-2-1200.webp 1200w" sizes="(min-width: 80rem) 25rem, (min-width: 48rem) 33vw, 50vw" width="900" height="900" alt="" loading="lazy" decoding="async">
+      <img src="/images/trip-3-1200.webp" srcset="/images/trip-3-640.webp 640w, /images/trip-3-1200.webp 1200w" sizes="(min-width: 80rem) 25rem, (min-width: 48rem) 33vw, 50vw" width="900" height="900" alt="" loading="lazy" decoding="async">
+      <img src="/images/trip-4-1200.webp" srcset="/images/trip-4-640.webp 640w, /images/trip-4-1200.webp 1200w" sizes="(min-width: 80rem) 25rem, (min-width: 48rem) 33vw, 50vw" width="900" height="1200" alt="" loading="lazy" decoding="async">
+    </div>
+  </section>
+
+  <section class="wide album three">
+    <div class="words"><h2>Family places</h2><p>Year after year.</p></div>
+    <div class="photos">
+      <img src="/images/place-1-1200.webp" srcset="/images/place-1-640.webp 640w, /images/place-1-1200.webp 1200w" sizes="100vw" width="1600" height="800" alt="" loading="lazy" decoding="async">
+      <img src="/images/place-2-1200.webp" srcset="/images/place-2-640.webp 640w, /images/place-2-1200.webp 1200w" sizes="(min-width: 80rem) 25rem, (min-width: 48rem) 33vw, 50vw" width="900" height="900" alt="" loading="lazy" decoding="async">
+      <img src="/images/place-3-1200.webp" srcset="/images/place-3-640.webp 640w, /images/place-3-1200.webp 1200w" sizes="(min-width: 80rem) 25rem, (min-width: 48rem) 33vw, 50vw" width="900" height="900" alt="" loading="lazy" decoding="async">
+      <img src="/images/place-4-1200.webp" srcset="/images/place-4-640.webp 640w, /images/place-4-1200.webp 1200w" sizes="(min-width: 80rem) 25rem, (min-width: 48rem) 33vw, 50vw" width="900" height="900" alt="" loading="lazy" decoding="async">
+    </div>
+  </section>
+
+  <ul class="wide facts">
+    <li>No ads</li>
+    <li>iPhone and iPad</li>
+    <li>Works with Apple Photos</li>
+  </ul>
 </main>
 <footer class="bottom">
-  <div class="wrap">
+  <div class="wide">
     <p></p>
     <nav aria-label="More"><a href="/support/">Support</a><a href="/privacy/">Privacy Policy</a></nav>
   </div>
