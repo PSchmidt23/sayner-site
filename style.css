@@ -62,13 +62,12 @@ main { flex: 1; }
 .phone img { width: 100%; height: auto; border-radius: 2.25rem; }
 
 .album { padding-top: 5.5rem; }
-.album h2 { font-size: min(clamp(2.25rem, 1.6rem + 2.6vw, 3.75rem), 17vw); line-height: 1.05; letter-spacing: -.03em; margin: 0; }
+.album h2 { font-size: min(clamp(2.25rem, 1.6rem + 2.6vw, 3.75rem), 14.5vw); line-height: 1.05; letter-spacing: -.03em; margin: 0; }
 .album .words p { font-size: 1.3125rem; line-height: 1.4; color: var(--soft); margin: .375rem 0 1.25rem; }
 .photos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .375rem; margin: 0 -1.5rem; }
 .photos img { grid-column: span 3; width: 100%; height: 100%; aspect-ratio: 1; object-fit: cover; background: var(--tint); }
 .one img:first-child { grid-column: 1 / -1; aspect-ratio: 4 / 3; }
-.two img { aspect-ratio: 3 / 4; }
-.two img:nth-child(2), .two img:nth-child(3) { aspect-ratio: 1; }
+.two img { aspect-ratio: 4 / 5; }
 .three img { grid-column: span 2; }
 .three img:first-child { grid-column: 1 / -1; aspect-ratio: 4 / 3; }
 
@@ -76,7 +75,7 @@ main { flex: 1; }
 
 @media (min-width: 48rem) {
   .hero { display: grid; grid-template-columns: minmax(1.5rem, 1fr) minmax(0, 50rem) minmax(0, 27rem) minmax(1.5rem, 1fr); padding-top: 0; }
-  .hero .words { grid-area: 1 / 2 / 2 / 3; padding: 3.5rem 0 4rem; }
+  .hero .words { grid-area: 1 / 2 / 2 / 3; padding: 2.5rem 0 3rem; }
   .view { grid-area: 2 / 1 / 3 / -1; }
   .view img { aspect-ratio: auto; height: clamp(26rem, 48vw, 46rem); }
   .phone { grid-area: 1 / 3 / 3 / 4; justify-self: end; align-self: start; width: clamp(14.5rem, 25vw, 20rem); margin: 1rem 0 3rem; }
@@ -87,10 +86,10 @@ main { flex: 1; }
   .one .photos { grid-template-rows: 1fr 1fr; }
   .one img:first-child { grid-area: 1 / 1 / 3 / 5; aspect-ratio: auto; }
   .one img { grid-column: span 2; }
-  .two .photos { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; }
-  .two img { grid-column: auto; }
-  .two img:first-child { grid-area: 1 / 1 / 3 / 2; aspect-ratio: auto; }
-  .two img:last-child { grid-area: 1 / 3 / 3 / 4; aspect-ratio: auto; }
+  .two .photos { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; }
+  .two img { grid-column: auto; aspect-ratio: 1; }
+  .two img:first-child { grid-area: 1 / 1 / 3 / 3; aspect-ratio: auto; }
+  .two img:last-child { grid-area: 1 / 4 / 3 / 5; aspect-ratio: auto; }
   .three img:first-child { aspect-ratio: 2 / 1; }
   .facts { margin-top: 7.5rem; grid-template-columns: repeat(3, auto); justify-content: space-between; }
 }
