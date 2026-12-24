@@ -17,7 +17,7 @@ body {
   overflow-wrap: break-word;
   font: 1.1875rem/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
-h1, h2, h3, .term { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; text-wrap: balance; overflow-wrap: anywhere; }
+h1, h2, h3, .term { font-weight: 700; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
 h1 { font-size: clamp(2.25rem, 1.75rem + 2.2vw, 3.375rem); line-height: 1.12; letter-spacing: -.01em; margin: 0 0 1.25rem; }
 h2 { font-size: clamp(1.75rem, 1.5rem + 1.2vw, 2.25rem); line-height: 1.2; margin: 0 0 .75rem; }
 p { margin: 0 0 1rem; text-wrap: pretty; }
@@ -50,37 +50,15 @@ main { flex: 1; }
 .small { font-size: 1.0625rem; color: var(--soft); }
 
 /* Front page */
-.hero, .show, .start { grid-template-columns: minmax(0, 1fr); }
+.hero { grid-template-columns: minmax(0, 1fr); }
 .hero { display: grid; gap: 3rem; padding-top: 2rem; padding-bottom: 4rem; }
 .hero .lead { font-size: 1.3125rem; line-height: 1.5; max-width: 32rem; margin-bottom: 1.75rem; }
 .hero .small { margin: .875rem 0 0; }
 .screen { border-radius: 2.25rem; border: 1px solid var(--line); overflow: hidden; box-shadow: 0 1.25rem 3rem -1rem var(--shade); }
-.screen img, .piece img, .years img { width: 100%; height: auto; }
+.screen img { width: 100%; height: auto; }
 .hero .screen { width: min(100%, 19rem); margin: 0 auto; }
-.show { display: grid; gap: 1.5rem; padding-top: 2.5rem; padding-bottom: 2.5rem; align-items: center; }
-.show p { max-width: 30rem; }
-.piece { border-radius: 1.25rem; border: 1px solid var(--line); overflow: hidden; }
-.years { display: grid; gap: .75rem; }
-/* The app's own corners, a hair rounder so no white shows in the dark. */
-.years img { border-radius: 5.4% / 8.1%; }
-.for { padding-top: 3.5rem; padding-bottom: 3rem; }
-.for dl { margin: 1.5rem 0 0; }
-.for dl > div { border-top: 1px solid var(--line); padding: 1.25rem 0; }
-.for dt { font-size: 1.375rem; }
-.for dd { margin: .25rem 0 0; max-width: 36rem; }
-.private { background: var(--tint); padding: 3.5rem 0; margin: 2rem 0 0; }
-.private ul { margin: 1.25rem 0 1.5rem; padding: 0; list-style: none; display: grid; gap: 1.25rem 3rem; }
-.private li strong { display: block; }
-.private p { max-width: 40rem; }
-.start { padding-top: 3.5rem; display: grid; gap: 2.5rem 4rem; }
-.start h2 { font-size: 1.625rem; }
 @media (min-width: 48rem) {
   .hero { grid-template-columns: 1.15fr .85fr; align-items: center; padding-top: 3rem; }
-  .show { grid-template-columns: 1fr 1fr; gap: 4.5rem; padding-top: 3.5rem; padding-bottom: 3.5rem; }
-  .show.flip > :first-child { order: 2; }
-  .for dl > div { display: grid; grid-template-columns: 14rem 1fr; gap: 2rem; align-items: baseline; }
-  .for dd { margin: 0; }
-  .private ul, .start { grid-template-columns: 1fr 1fr; }
 }
 
 /* Pages made of text: privacy and support */
@@ -92,7 +70,7 @@ main { flex: 1; }
 .text .date { color: var(--soft); }
 .contact { background: var(--tint); border-radius: 1.25rem; padding: 1.5rem; margin: 1.75rem 0 1rem; }
 .contact p:last-child { margin-bottom: 0; }
-.contact .address { font-size: 1.3125rem; font-weight: 600; overflow-wrap: anywhere; }
+.contact.address { font-size: 1.3125rem; font-weight: 600; overflow-wrap: anywhere; }
 details { border-top: 1px solid var(--line); }
 details:last-of-type { border-bottom: 1px solid var(--line); }
 summary { padding: 1rem 0; font-weight: 600; cursor: pointer; }
