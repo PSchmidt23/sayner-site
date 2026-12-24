@@ -3,10 +3,10 @@
    build (website/build.py). */
 :root {
   color-scheme: light dark;
-  --paper: #f8f1e4; --ink: #22302c; --soft: #5b6660; --line: #e5dbc8; --tint: #e5eadd; --button: #1f4d45; --on-button: #fffaf0; --link: #1f4d45; --mark: #1f4d45; --shade: rgba(31,77,69,.35);
+  --paper: #fcfaf6; --ink: #23243a; --soft: #5c5d70; --line: #e5e3e6; --tint: #eceefa; --button: #3a3fa6; --on-button: #ffffff; --link: #3a3fa6; --mark: #3a3fa6; --shade: rgba(35,36,58,.35);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --paper: #101916; --ink: #f8f1e4; --soft: #b3bcb3; --line: #2b3833; --tint: #1b2a25; --button: #f8f1e4; --on-button: #1f4d45; --link: #f0b49f; --mark: #f8f1e4; --shade: rgba(0,0,0,.6); }
+  :root { --paper: #12131b; --ink: #f1f1f8; --soft: #b5b7c7; --line: #2d2f40; --tint: #1d1f2e; --button: #eef0ff; --on-button: #2f348f; --link: #b3bbff; --mark: #eef0ff; --shade: rgba(0,0,0,.6); }
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
