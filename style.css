@@ -111,4 +111,6 @@ details > :last-child { padding-bottom: 1rem; margin-bottom: 0; }
 .card .note { border-top: 1px solid var(--line); padding-top: 1.25rem; font-size: 1.0625rem; color: var(--soft); }
 .card .kind { background: var(--tint); border-radius: 1.25rem; padding: 1.25rem; text-align: left; margin-bottom: 1.5rem; }
 .card .kind p:last-child { margin-bottom: 0; }
+.button.second { background: var(--tint); color: inherit; }
+.plain { font: inherit; font-size: 1.0625rem; color: inherit; background: none; border: 0; text-decoration: underline; padding: .75rem; cursor: pointer; }
 [hidden] { display: none !important; }

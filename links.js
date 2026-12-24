@@ -17,4 +17,21 @@
   if (!/^[A-Z0-9-]{4,16}$/.test(code)) return;
   box.textContent = code;
   document.getElementById("code-part").hidden = kind === "android";
+  if (kind !== "iphone") return;
+
+  // For someone who has just installed the app: this page still knows the
+  // invitation, which the App Store doesn't pass on.
+  var link = "https://sayner.app/join/?c=" + encodeURIComponent(code);
+  var banner = document.getElementById("banner");
+  if (banner) banner.content += ", app-argument=" + link;
+  document.getElementById("open-app").href = "sayner://join/?c=" + encodeURIComponent(code);
+  document.getElementById("have-app").hidden = false;
+  document.getElementById("copy").addEventListener("click", function () {
+    var said = document.getElementById("copied");
+    navigator.clipboard.writeText(link).then(function () {
+      said.textContent = "Copied. Open Bumbs and tap Paste.";
+    }, function () {
+      said.textContent = "That didn’t work. Hold the code below to copy it.";
+    });
+  });
 })();
