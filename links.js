@@ -17,6 +17,9 @@
   if (!/^[A-Z0-9-]{4,16}$/.test(code)) return;
   box.textContent = code;
   document.getElementById("code-part").hidden = kind === "android";
+  document.querySelectorAll("[data-join]").forEach(function (button) {
+    button.href = "/app/?c=" + encodeURIComponent(code);
+  });
   if (kind !== "iphone") return;
 
   // For someone who has just installed the app: this page still knows the
