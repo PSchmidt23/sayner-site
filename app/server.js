@@ -4,6 +4,8 @@ import { SERVER, KEY, MEDIA } from "./config.js";
 
 const HERE = location.origin + "/app/";
 const SESSION = "bumbs.session", STARTED = "bumbs.start", CACHE = "bumbs-photos";
+// What was just made here: see make.js. Goes with the sign-in.
+const NOTES = ["bumbs.new", "bumbs.links"];
 
 /** kind: "offline", "signed-out", "refused", "gone" or "server". */
 export class Trouble extends Error {
@@ -14,6 +16,8 @@ export class Trouble extends Error {
 
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => value ? localStorage.setItem(key, JSON.stringify(value)) : localStorage.removeItem(key);
+
+export { read as kept, write as keep };
 
 export const me = () => read(SESSION)?.user ?? null;
 let onSignedOut = () => {};
@@ -89,7 +93,7 @@ async function access(refused) {
 }
 
 async function forget() {
-  write(SESSION, null);
+  for (const key of [SESSION, ...NOTES]) write(key, null);
   links.clear();
   try { await caches.delete(CACHE); } catch { /* No saved photos on this browser. */ }
 }
@@ -139,12 +143,23 @@ export async function every(table, query, page = 1000) {
 
 const json = { "Content-Type": "application/json" };
 
-export async function add(table, row) {
+/** `isStrict`: something that's there already is trouble too. */
+export async function add(table, row, isStrict) {
   try {
     await call(`${SERVER}/rest/v1/${table}`, { method: "POST", headers: { ...json, Prefer: "return=minimal" }, body: JSON.stringify(row) });
   } catch (error) {
     // Already there, from a try whose answer got lost.
-    if (error.code !== "23505") throw error;
+    if (isStrict || error.code !== "23505") throw error;
+  }
+}
+
+/** Puts photos in an album. Those that are in it already are fine. */
+export async function file(photos, album) {
+  for (let i = 0; i < photos.length; i += 100) {
+    await call(`${SERVER}/rest/v1/media_buckets?on_conflict=media_id,bucket_id`, {
+      method: "POST", headers: { ...json, Prefer: "return=minimal,resolution=ignore-duplicates" },
+      body: JSON.stringify(photos.slice(i, i + 100).map((id) => ({ media_id: id, bucket_id: album }))),
+    });
   }
 }
 
@@ -225,7 +240,7 @@ async function sign(all) {
 }
 
 export const videoLink = (media) => link(media.storage_path);
-export const video = (media) => file(media.storage_path, false);
+export const video = (media) => fetched(media.storage_path, false);
 
 /** The file itself. Small copies are kept in the browser until signing out,
     so looking again costs nothing. Old photos may lack a small copy. */
@@ -233,7 +248,7 @@ export async function photo(media, size) {
   const order = media.media_type === "video" ? ["thumb"] : photoSizes.slice(photoSizes.indexOf(size));
   let last;
   for (const one of order) {
-    try { return await file(pathFor(media, one), one !== "full"); } catch (error) {
+    try { return await fetched(pathFor(media, one), one !== "full"); } catch (error) {
       last = error;
       if (error.kind !== "gone") throw error;
     }
@@ -241,7 +256,7 @@ export async function photo(media, size) {
   throw last;
 }
 
-async function file(path, keepIt) {
+async function fetched(path, keepIt) {
   if (!me()) throw new Trouble("signed-out");
   const saved = keepIt && "caches" in window ? await caches.open(CACHE).catch(() => null) : null;
   const name = `${location.origin}/app/photo/${inPath(path)}`;
