@@ -42,12 +42,14 @@ export async function finishSignIn(params) {
   const fresh = started && Date.now() - started.at < 30 * 60_000;
   if (params.has("error")) return { problem: params.get("error") === "access_denied" ? "stopped" : "failed", invite: fresh ? started.invite : null };
   if (!fresh) return { problem: "failed", invite: null };
-  const answer = await ask(`${SERVER}/auth/v1/token?grant_type=pkce`, {
-    method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ auth_code: params.get("code"), code_verifier: started.verifier }),
-  });
-  if (!answer.ok) return { problem: "failed", invite: started.invite };
-  keep(await answer.json());
+  try {
+    const answer = await ask(`${SERVER}/auth/v1/token?grant_type=pkce`, {
+      method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ auth_code: params.get("code"), code_verifier: started.verifier }),
+    });
+    if (!answer.ok) throw new Trouble("server");
+    keep(await answer.json());
+  } catch { return { problem: "failed", invite: started.invite }; }
   return { invite: started.invite };
 }
 
@@ -63,7 +65,8 @@ function keep(answer) {
 async function access(refused) {
   const good = (s) => s && s.access !== refused && s.until - Date.now() > 60_000;
   let session = read(SESSION);
-  if (!session) throw new Trouble("signed-out");
+  // Signed out in another tab.
+  if (!session) { onSignedOut(); throw new Trouble("signed-out"); }
   if (good(session)) return session.access;
   const renew = async () => {
     session = read(SESSION);
@@ -74,9 +77,13 @@ async function access(refused) {
       body: JSON.stringify({ refresh_token: session.refresh }),
     });
     if (answer.status >= 500 || answer.status === 429) throw new Trouble("server");
+    // Signed out while it was on its way: stay signed out.
+    if (read(SESSION)?.refresh !== session.refresh) throw new Trouble("signed-out");
     if (!answer.ok) { await forget(); onSignedOut(); throw new Trouble("signed-out"); }
-    keep(await answer.json());
-    return read(SESSION).access;
+    const fresh = await answer.json();
+    if (read(SESSION)?.refresh !== session.refresh) throw new Trouble("signed-out");
+    keep(fresh);
+    return fresh.access_token;
   };
   return navigator.locks ? navigator.locks.request("bumbs-session", renew) : renew();
 }
@@ -97,16 +104,22 @@ export async function signOut() {
 // MARK: - Rows
 
 async function call(url, options = {}) {
-  const send = async (key) => ask(url, { ...options, headers: { apikey: KEY, Authorization: `Bearer ${key}`, ...options.headers } });
-  let key = await access();
-  let answer = await send(key);
-  if (answer.status === 401) answer = await send(await access(key));
+  const ours = url.startsWith(SERVER) ? { apikey: KEY } : {};
+  const send = async (key) => {
+    const answer = await ask(url, { ...options, headers: { ...ours, Authorization: `Bearer ${key}`, ...options.headers } });
+    if (answer.ok) return { answer };
+    let said = {};
+    try { said = await answer.json() ?? {}; } catch { /* Not every answer is one of ours. */ }
+    return { answer, said };
+  };
+  const key = await access();
+  let { answer, said } = await send(key);
+  // The photo storage answers 400 to everything, and says in words what it was.
+  if (answer.status === 401 || (!answer.ok && /jwt expired|"exp" claim/i.test(said.message))) ({ answer, said } = await send(await access(key)));
   if (answer.ok) return answer;
-  let said = {};
-  try { said = await answer.json(); } catch { /* Not every answer is one of ours. */ }
   const code = String(said.code ?? said.statusCode ?? answer.status);
-  const kind = answer.status === 401 || answer.status === 403 || code === "42501" ? "refused" : answer.status === 404 ? "gone" : "server";
-  throw new Trouble(kind, said.message, code);
+  const is = (...codes) => codes.includes(String(answer.status)) || codes.includes(code) || codes.includes(String(said.statusCode));
+  throw new Trouble(is("401", "403", "42501") ? "refused" : is("404") ? "gone" : "server", said.message ?? said.error, code);
 }
 
 /** rows("entries", { archive_id: `eq.${id}`, select: "id" }) */
@@ -186,8 +199,10 @@ function link(path) {
 
 async function sign(all) {
   const paths = [...all.keys()];
-  for (let i = 0; i < paths.length; i += 100) {
-    const some = paths.slice(i, i + 100);
+  // Cloudflare looks at 40 albums at once, and every path can be from another.
+  const most = MEDIA ? 40 : 100;
+  for (let i = 0; i < paths.length; i += most) {
+    const some = paths.slice(i, i + most);
     try {
       const until = Date.now() + 50 * 60_000;
       const found = new Map();
@@ -210,6 +225,7 @@ async function sign(all) {
 }
 
 export const videoLink = (media) => link(media.storage_path);
+export const video = (media) => file(media.storage_path, false);
 
 /** The file itself. Small copies are kept in the browser until signing out,
     so looking again costs nothing. Old photos may lack a small copy. */
@@ -226,6 +242,7 @@ export async function photo(media, size) {
 }
 
 async function file(path, keepIt) {
+  if (!me()) throw new Trouble("signed-out");
   const saved = keepIt && "caches" in window ? await caches.open(CACHE).catch(() => null) : null;
   const name = `${location.origin}/app/photo/${inPath(path)}`;
   const hit = await saved?.match(name);
@@ -236,6 +253,13 @@ async function file(path, keepIt) {
   // Not for someone who signed out while it was on its way.
   if (me()) saved?.put(name, new Response(blob, { headers: { "Content-Type": "image/jpeg" } })).catch(() => {});
   return blob;
+}
+
+/** One's own profile picture, from the app. Before the account goes: later nobody may. */
+export async function removeMyPicture() {
+  const path = `${me().id}/avatar.jpg`;
+  if (MEDIA) await call(`${MEDIA}/v1/o/avatars/${path}`, { method: "DELETE" });
+  else await call(`${SERVER}/storage/v1/object/avatars`, { method: "DELETE", headers: json, body: JSON.stringify({ prefixes: [path] }) });
 }
 
 export async function removeFiles(media) {

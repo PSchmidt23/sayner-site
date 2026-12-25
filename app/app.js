@@ -10,7 +10,8 @@ const isPhone = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && na
 const isApple = isPhone || /Macintosh/.test(agent);
 // Google doesn't let people sign in inside these.
 const isInsideAnotherApp = /FBAN|FBAV|Instagram|Snapchat|musical_ly|TikTok|Line\/|MicroMessenger|; wv\)/.test(agent);
-const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
+const CODE = /^[A-HJ-NP-Z2-9]{8}$/, BAD_CODE = "That code doesn’t work. Check it, or ask for a new one.";
+const tidy = (code) => code.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 let me = null, albums = null, album = null, viewer = null, sending = null;
 
@@ -70,10 +71,11 @@ function failed(error, again) {
   show("", h("div", { class: "middle" }, h("p", {}, words(error)), h("button", { class: "button", onclick: again }, "Try Again")));
 }
 
-/** A question in its own window. Gives the chosen button's value, or null. */
-function asked(title, text, buttons, extra) {
+/** A question in its own window. Gives the chosen button's value, or null.
+    Going back takes it away, unless it `stays`. */
+function asked(title, text, buttons, extra, stays) {
   return new Promise((done) => {
-    const box = h("dialog", { class: "box", "aria-labelledby": "box-title" },
+    const box = h("dialog", { class: `box ${stays ? "stays" : ""}`, "aria-labelledby": "box-title" },
       h("form", { method: "dialog" },
         h("h2", { id: "box-title" }, title), text && h("p", {}, text), extra,
         h("div", { class: "choices" }, buttons.map(([label, value, look]) => h("button", { class: `button ${look ?? ""}`, value, formnovalidate: value === "", autofocus: value === "" && !extra && buttons.some((one) => one[2] === "danger") }, label)))));
@@ -125,18 +127,22 @@ function go(query, replaces) {
   history[replaces ? "replaceState" : "pushState"]({ isInside: !replaces || history.state?.isInside }, "", to);
   return draw();
 }
-window.addEventListener("popstate", () => draw());
+window.addEventListener("popstate", () => {
+  for (const box of document.querySelectorAll(".box:not(.stays)")) box.close("");
+  draw();
+});
 
 async function draw() {
   const at = place();
   if (!me) return signInPage();
   const id = at.get("a");
-  if (viewer && !at.get("p")) closeViewer();
+  if (viewer && (!at.get("p") || album?.id !== id)) closeViewer();
   // Photos were added while one was open large.
   if (album?.isOld && !at.get("p")) album = null;
   if (!id) return albumsPage();
   if (!album || album.id !== id) await openAlbum(id);
-  if (album && at.get("p")) openViewer(at.get("p"));
+  // They may have gone elsewhere while it loaded.
+  if (album?.id === id && at.get("p") && place().get("p") === at.get("p")) openViewer(at.get("p"));
 }
 
 // MARK: - Signing in
@@ -169,7 +175,7 @@ function signInPage(invite = null, problem = null) {
 }
 
 const refusal = (error) => /expired|limit/i.test(error.message) ? "This invitation has ended. Ask for a new one."
-  : /invalid/i.test(error.message) ? "That code doesn’t work. Check it, or ask for a new one." : words(error);
+  : /invalid/i.test(error.message) ? BAD_CODE : words(error);
 
 async function join(code) {
   waiting();
@@ -195,8 +201,8 @@ async function enterCode() {
   const field = h("input", { name: "code", "aria-label": "Invitation code", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "12", placeholder: "Code", required: true });
   const answer = await asked("Join an Album", "Enter the code from your invitation.", [["Join", "yes"], ["Cancel", "", "second"]], field);
   if (!answer) return;
-  const code = field.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (!CODE.test(code)) return say("That code doesn’t work. Check it, or ask for a new one.");
+  const code = tidy(field.value);
+  if (!CODE.test(code)) return say(BAD_CODE);
   return join(code);
 }
 
@@ -221,8 +227,9 @@ async function albumsPage() {
   album = null;
   document.body.classList.add("inside");
   if (!albums) waiting();
-  try { if (!albums) await loadAlbums(); } catch (error) { return failed(error, albumsPage); }
-  if (place().get("a")) return;
+  const isElsewhere = () => !me || place().get("a");
+  try { if (!albums) await loadAlbums(); } catch (error) { return isElsewhere() || failed(error, albumsPage); }
+  if (isElsewhere()) return;
   show("Albums",
     h("header", { class: "bar" }, h("a", { class: "brand", href: "/app/", "aria-label": "Bumbs" }, brand()),
       h("button", { class: "round", "aria-label": "Your account", onclick: account }, "•••")),
@@ -260,13 +267,16 @@ async function account() {
       say("Saved.");
     } else if (answer === "out") {
       if (sending) return say("Your photos are still being added.");
+      me = null;
       await server.signOut();
       leave();
     } else if (answer === "delete") {
       if (sending) return say("Your photos are still being added.");
       const sure = await asked("Delete your account?", "Photos you added stay in the albums, without your name. To take them out, delete them first. This can’t be undone.", [["Delete Account", "yes", "danger"], ["Cancel", "", "second"]]);
       if (!sure) return;
+      await server.removeMyPicture();
       await server.run("delete_account");
+      me = null;
       await server.signOut();
       leave();
       say("Your account is deleted.");
@@ -276,12 +286,18 @@ async function account() {
 
 function leave() {
   me = albums = album = null;
-  viewer?.box.remove();
-  viewer = null;
+  closeViewer();
+  for (const box of document.querySelectorAll(".box")) box.close("");
   history.replaceState(null, "", "/app/");
   signInPage();
 }
-server.whenSignedOut(() => { leave(); say("Sign in again."); });
+server.whenSignedOut(() => { if (!me) return; leave(); say("Sign in again."); });
+// Signed out in another tab, or in as someone else.
+window.addEventListener("storage", () => {
+  const now = server.me();
+  if (!me || same(now?.id, me.id)) return;
+  if (now) location.reload(); else leave();
+});
 
 // MARK: - One album
 
@@ -313,13 +329,18 @@ async function openAlbum(id) {
     album = { id, group, members, shelves, items, shelf: null, hearts: new Map(), role: members.find((one) => same(one.user_id, me.id))?.role ?? "viewer" };
     drawAlbum();
     loadHearts(album).catch(() => {});
-  } catch (error) { album = null; failed(error, () => openAlbum(id)); }
+  } catch (error) {
+    if (!me || place().get("a") !== id) return;
+    album = null;
+    failed(error, () => openAlbum(id));
+  }
 }
 
 /** Who loves which photo. By name, never counted. */
 async function loadHearts(into) {
   const all = await server.every("media_favorites", { select: "user_id,media_id,entry_media!inner(entries!inner(archive_id))", "entry_media.entries.archive_id": `eq.${into.id}`, order: "media_id.asc,user_id.asc" });
-  for (const { user_id, media_id } of all) into.hearts.set(media_id, [...(into.hearts.get(media_id) ?? []), user_id.toLowerCase()]);
+  // Once each: they may have loved one while this was on its way.
+  for (const { user_id, media_id } of all) into.hearts.set(media_id, [...new Set([...(into.hearts.get(media_id) ?? []), user_id.toLowerCase()])]);
   if (viewer && album === into) viewer.settle();
 }
 
@@ -384,15 +405,20 @@ function openViewer(id) {
   if (start < 0) return go({ a: album.id }, true);
   if (viewer) return;
   const track = h("div", { class: "track", tabindex: "0", "aria-label": "Photos" }, list.map((item) => h("figure", { "aria-label": label(item), role: "group" })));
+  // Twice "back" would leave the album too.
+  let isLeaving = false;
+  const out = () => { if (!isLeaving) { isLeaving = true; leavePhoto(); } };
   const heart = h("button", { class: "round", onclick: love });
   const who = h("p", { class: "who" }), story = h("p", { class: "story" }), loved = h("p", { class: "small" });
   const box = h("dialog", { class: "viewer", "aria-label": "Photo" }, track,
-    h("div", { class: "bar over" }, h("button", { class: "round", "aria-label": "Close", onclick: leavePhoto }, "✕"),
+    h("div", { class: "bar over" }, h("button", { class: "round", "aria-label": "Close", onclick: out }, "✕"),
       h("div", {}, heart, h("button", { class: "round", "aria-label": "More", onclick: photoMenu }, "•••"))),
     h("button", { class: "round side left", "aria-label": "Previous", onclick: () => move(-1) }, "‹"),
     h("button", { class: "round side right", "aria-label": "Next", onclick: () => move(1) }, "›"),
     h("div", { class: "under" }, who, story, loved));
-  box.addEventListener("cancel", (event) => { event.preventDefault(); leavePhoto(); });
+  box.addEventListener("cancel", (event) => { event.preventDefault(); out(); });
+  // Android's back button may close it without asking first.
+  box.addEventListener("close", () => { if (viewer?.box === box) out(); });
   const urls = new Map();
   let at = start;
 
@@ -510,7 +536,7 @@ function closeViewer() {
 
 async function save(item) {
   const isFilm = item.media_type === "video";
-  const blob = isFilm ? await fetch(await server.videoLink(item)).then((answer) => answer.blob()) : await server.photo(item, "full");
+  const blob = await (isFilm ? server.video(item) : server.photo(item, "full"));
   const url = URL.createObjectURL(blob);
   const link = h("a", { href: url, download: `${album.group.name.replace(/[^\p{L}\p{N} -]/gu, "").trim() || "Bumbs"} ${plain(item.date)}.${isFilm ? "mp4" : "jpg"}` });
   link.click();
@@ -518,15 +544,25 @@ async function save(item) {
 }
 
 async function remove(item) {
-  if (!await asked("Delete this photo?", "It’s gone for everyone. This can’t be undone.", [["Delete", "yes", "danger"], ["Cancel", "", "second"]])) return;
+  // As in the iPhone app, a post doesn't stay without photos.
+  const { post } = item, isLast = same(post.created_by, me.id) && album.items.filter((one) => one.post.id === post.id).length === 1;
+  if (!await asked("Delete this photo?", `It’s gone for everyone${isLast && post.story_text ? ", with its story" : ""}. This can’t be undone.`, [["Delete", "yes", "danger"], ["Cancel", "", "second"]])) return;
   if (!await server.change("DELETE", "entry_media", { id: `eq.${item.id}`, added_by: `eq.${me.id}`, select: "id" })) throw new Error("not deleted");
   // The row decides. A file left behind can't be seen by anyone.
   server.removeFiles(item).catch(() => {});
+  if (isLast) removeEmpty(post.id).catch(() => {});
   album.items = album.items.filter((one) => one.id !== item.id);
   closeViewer();
   drawAlbum();
   leavePhoto();
   say("Deleted.");
+}
+
+/** Takes a post away if the server says nothing is in it. Says if it was empty. */
+async function removeEmpty(id) {
+  const isEmpty = !(await server.rows("entry_media", { select: "id", entry_id: `eq.${id}`, limit: 1 })).length;
+  if (isEmpty) await server.run("soft_delete_entry", { p_entry: id }).catch(() => {});
+  return isEmpty;
 }
 
 async function report(item) {
@@ -541,9 +577,9 @@ async function choose(files) {
   if (!files.length) return;
   const photos = files.filter((file) => !file.type.startsWith("video/"));
   if (!photos.length) return say("Only photos for now, no videos.");
-  const n = photos.length, others = album.members.length - 1;
+  const into = album, n = photos.length, others = into.members.length - 1;
   const answer = await asked(`Add ${photosIn(n)}?`, others > 0 ? `${counted(others, "other person", "other people")} will see ${n === 1 ? "it" : "them"}.` : null, [["Add", "yes"], ["Cancel", "", "second"]]);
-  if (answer) send(photos, album);
+  if (answer && me) send(photos, into);
 }
 
 function showProgress() {
@@ -604,11 +640,15 @@ async function send(files, into) {
       if (server.me()?.id !== person) throw new server.Trouble("signed-out");
       const days = rows.map((row) => row.captured_at).filter(Boolean).map((text) => plain(new Date(text))).sort();
       const first = days[0] ?? plain(new Date()), last = days.at(-1) ?? first;
-      await tried(() => server.add("entries", { id: postID, archive_id: into.id, title: isAlbum(into.group) ? into.group.name : null, entry_date: first, end_date: last === first ? null : last, created_by: person }));
-      try { await tried(() => server.add("entry_media", rows.sort((a, b) => a.sort_order - b.sort_order))); } catch (error) {
-        // Refused for certain: no empty post stays behind.
-        if (error.kind === "refused") await server.run("soft_delete_entry", { p_entry: postID }).catch(() => {});
-        throw error;
+      try {
+        await tried(() => server.add("entries", { id: postID, archive_id: into.id, title: isAlbum(into.group) ? into.group.name : null, entry_date: first, end_date: last === first ? null : last, created_by: person }));
+        await tried(() => server.add("entry_media", rows.sort((a, b) => a.sort_order - b.sort_order)));
+      } catch (error) {
+        // Only the answer may have got lost. If nothing is there, no empty
+        // post and no files stay behind. If that can't be found out, they do.
+        const isEmpty = await removeEmpty(postID).catch(() => null);
+        if (isEmpty) for (const row of rows) await server.removeFiles(row).catch(() => {});
+        if (isEmpty !== false) throw error;
       }
     }
   } catch (error) {
@@ -624,7 +664,7 @@ async function send(files, into) {
   else if (rows.length && album?.id === into.id) album.isOld = true;
   const notes = [rows.length && `${photosIn(rows.length)} added.`, twice && `${twice === 1 ? "1 was" : `${twice} were`} already here.`, unreadable && `${photosIn(unreadable)} can’t be opened in this browser.`].filter(Boolean).join(" ");
   if (left.length) {
-    const again = await asked(`${photosIn(left.length)} ${left.length === 1 ? "wasn’t" : "weren’t"} added`, `${notes} ${words(trouble)}`.trim(), [["Try Again", "yes"], ["Not Now", "", "second"]]);
+    const again = await asked(`${photosIn(left.length)} ${left.length === 1 ? "wasn’t" : "weren’t"} added`, `${notes} ${words(trouble)}`.trim(), [["Try Again", "yes"], ["Not Now", "", "second"]], null, true);
     if (again && me) return send(left, into);
   } else if (notes) say(notes);
 }
@@ -635,8 +675,9 @@ async function start() {
   // Inside a frame on someone else's page, a tap could be tricked.
   if (window.top !== window.self) return;
   const at = place();
-  const invited = (at.get("c") ?? "").trim().toUpperCase();
+  const invited = tidy(at.get("c") ?? "");
   let invite = CODE.test(invited) ? invited : null, problem = null, isBack = false;
+  if (invited && !invite) say(BAD_CODE);
   if (at.has("code") || at.has("error")) {
     waiting();
     history.replaceState(null, "", "/app/");
