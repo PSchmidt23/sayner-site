@@ -1128,7 +1128,8 @@ async function whoIsIn(item) {
   let here, before;
   [here, before] = await Promise.all([people.peopleOf(into.id), people.namedIn(item.id)]);
   if (album !== into) return;
-  here = here.filter((one) => !isBlocked(one.account));
+  // Who may only look isn't choosing from anyone.
+  here = here.filter((one) => !isBlocked(one.account) && (mayAll || before.includes(one.id)));
   // Someone hidden by a block is still named, and stays so.
   before = before.filter((id) => here.some((one) => one.id === id));
   const accounts = people.accountsFor(into.id, circle, names, isBlocked, mine), on = new Set(before);

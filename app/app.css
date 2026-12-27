@@ -96,7 +96,7 @@ dialog { color: var(--ink); }
 .names { list-style: none; margin: 0 0 1rem; padding: 0; }
 .names li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; padding: .625rem 0; border-bottom: 1px solid var(--line); }
 
-.names li > span:first-child { flex: 1 1 9rem; }
+.names li > span:first-child:not(.face) { flex: 1 1 9rem; }
 .names li > .face { flex: none; }
 .names li > .face + span { flex: 1 1 6rem; }
 .names li > .two { display: flex; gap: 1.125rem; }
