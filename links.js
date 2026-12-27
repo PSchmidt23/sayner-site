@@ -10,6 +10,15 @@
     part.hidden = part.dataset.for !== kind;
   });
 
+  // A post or photo goes along to the browser version.
+  var asked = new URLSearchParams(location.search);
+  if (/^[0-9a-f-]{36}$/i.test(asked.get("e") || "")) {
+    document.querySelectorAll("[data-open]").forEach(function (button) {
+      button.href = "/app/?e=" + asked.get("e") + (/^[0-9a-f-]{36}$/i.test(asked.get("p") || "") ? "&p=" + asked.get("p") : "");
+      button.textContent = "Open in Your Browser";
+    });
+  }
+
   // The code in the link, as text and only if it looks like one.
   var box = document.getElementById("code");
   if (!box) return;

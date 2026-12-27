@@ -29,22 +29,27 @@ async function ask(url, options) {
 
 const base64 = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 
-/** Off to Google. The invitation waits here, not in the address. */
-export async function signIn(invite) {
+/** Off to Google. The invitation waits here, and so does the photo of a link:
+    `wanted`. Google always asks which account: on a shared computer the last
+    one would be taken without a word. */
+export async function signIn(invite, wanted) {
   const verifier = base64(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = base64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-  write(STARTED, { verifier, invite, at: Date.now() });
+  write(STARTED, { verifier, invite, wanted, at: Date.now() });
   location.assign(`${SERVER}/auth/v1/authorize?` + new URLSearchParams({
-    provider: "google", redirect_to: HERE, code_challenge: challenge, code_challenge_method: "s256",
+    provider: "google", redirect_to: HERE, code_challenge: challenge, code_challenge_method: "s256", prompt: "select_account",
   }));
 }
 
+const isFresh = (started) => started && Date.now() - started.at < 30 * 60_000;
+// Someone stopped at Google and never came back.
+if (read(STARTED) && !isFresh(read(STARTED))) write(STARTED, null);
+
 /** Back from Google. Gives the invitation that was waiting, if any. */
 export async function finishSignIn(params) {
-  const started = read(STARTED);
+  const started = read(STARTED), fresh = isFresh(started);
   write(STARTED, null);
-  const fresh = started && Date.now() - started.at < 30 * 60_000;
-  if (params.has("error")) return { problem: params.get("error") === "access_denied" ? "stopped" : "failed", invite: fresh ? started.invite : null };
+  if (params.has("error")) return { problem: params.get("error") === "access_denied" ? "stopped" : "failed", invite: fresh ? started.invite : null, wanted: fresh ? started.wanted : null };
   if (!fresh) return { problem: "failed", invite: null };
   try {
     const answer = await ask(`${SERVER}/auth/v1/token?grant_type=pkce`, {
@@ -53,8 +58,8 @@ export async function finishSignIn(params) {
     });
     if (!answer.ok) throw new Trouble("server");
     keep(await answer.json());
-  } catch { return { problem: "failed", invite: started.invite }; }
-  return { invite: started.invite };
+  } catch { return { problem: "failed", invite: started.invite, wanted: started.wanted }; }
+  return { invite: started.invite, wanted: started.wanted };
 }
 
 function keep(answer) {
@@ -93,17 +98,20 @@ async function access(refused) {
 }
 
 async function forget() {
-  for (const key of [SESSION, ...NOTES]) write(key, null);
+  for (const key of [SESSION, STARTED, ...NOTES]) write(key, null);
   links.clear();
   faces.clear();
   try { await caches.delete(CACHE); } catch { /* No saved photos on this browser. */ }
 }
 
-export async function signOut() {
+/** `isEverywhere`: other browsers and phones too, once their key runs out,
+    within about an hour. Throws if the server didn't say it's done. */
+export async function signOut(isEverywhere) {
+  if (isEverywhere) await call(`${SERVER}/auth/v1/logout?scope=global`, { method: "POST" });
   const session = read(SESSION);
   await forget();
   // Only this browser. If it can't be reached, the key runs out by itself.
-  if (session) fetch(`${SERVER}/auth/v1/logout?scope=local`, { method: "POST", headers: { apikey: KEY, Authorization: `Bearer ${session.access}` } }).catch(() => {});
+  if (session && !isEverywhere) fetch(`${SERVER}/auth/v1/logout?scope=local`, { method: "POST", headers: { apikey: KEY, Authorization: `Bearer ${session.access}` } }).catch(() => {});
 }
 
 // MARK: - Rows
@@ -267,12 +275,13 @@ export function face(path) {
 export const video = (media) => fetched(media.storage_path, false);
 
 /** The file itself. Small copies are kept in the browser until signing out,
-    so looking again costs nothing. Old photos may lack a small copy. */
+    so looking again costs nothing. Old photos may lack a small copy: then the
+    large one is kept in its place. */
 export async function photo(media, size) {
   const order = media.media_type === "video" ? ["thumb"] : photoSizes.slice(photoSizes.indexOf(size));
   let last;
   for (const one of order) {
-    try { return await fetched(pathFor(media, one), one !== "full"); } catch (error) {
+    try { return await fetched(pathFor(media, one), size !== "full"); } catch (error) {
       last = error;
       if (error.kind !== "gone") throw error;
     }

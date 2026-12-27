@@ -4,16 +4,16 @@ import * as server from "./server.js";
 import * as make from "./make.js";
 import * as people from "./people.js";
 import { draw as drawCode } from "./qr.js";
-import { prepare } from "./pictures.js";
+import { prepare, takenAt, inPosts, daysOf, plain } from "./pictures.js";
 
 const page = document.getElementById("page");
 const said = document.getElementById("said");
 const agent = navigator.userAgent;
 const isPhone = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
-const isApple = isPhone || /Macintosh/.test(agent);
 // Google doesn't let people sign in inside these.
 const isInsideAnotherApp = /FBAN|FBAV|Instagram|Snapchat|musical_ly|TikTok|Line\/|MicroMessenger|; wv\)/.test(agent);
-const CODE = /^[A-HJ-NP-Z2-9]{8}$/, BAD_CODE = "That code isn’t right. Check it, or ask for a new one.";
+const CODE = /^[A-HJ-NP-Z2-9]{8}$/, BAD_CODE = ["That code isn’t right", "Check it, or ask for a new one."];
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const isAlbum = make.isAlbum;
 
 let me = null, albums = null, deleted = [], blocked = new Set(), album = null, viewer = null, sending = null;
@@ -41,8 +41,16 @@ const photosIn = (n) => counted(n, "photo", "photos");
 const listed = (names) => new Intl.ListFormat("en-US").format(names);
 const same = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 const dayOf = (text) => { const [y, m, d] = text.split("-").map(Number); return new Date(y, m - 1, d); };
-const plain = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const written = (date) => date.toLocaleDateString("en-US", { month: "long", day: "numeric", ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+/** When a photo was taken. If it doesn't say, the day of its post: never the
+    day it was added, which would put an old scan under today. */
+const takenOn = (media, post) => new Date(media.captured_at ?? (post?.entry_date ? `${post.entry_date}T12:00:00` : media.created_at));
+/** The same in words. */
+function dayOfPhoto(media, post) {
+  if (media.captured_at || !post?.entry_date) return written(takenOn(media, post));
+  const first = dayOf(post.entry_date), last = dayOf(post.end_date ?? post.entry_date);
+  return `From a post of ${plain(first) === plain(last) ? written(first) : new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", ...(last.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }).formatRange(first, last)}`;
+}
 
 /** Small drawings for the buttons. */
 const ICONS = {
@@ -65,18 +73,27 @@ function icon(name) {
 const round = (title, name, onclick) => h("button", { class: "round", "aria-label": title, onclick }, icon(name));
 
 let quiet;
+// As a popover it's also seen above an open photo or question. Browsers from
+// before 2024 may not have that: there it's a line on the page.
+const canFloat = "showPopover" in said;
+if (!canFloat) said.removeAttribute("popover");
+const isSaid = () => canFloat ? said.matches(":popover-open") : !said.hidden;
+function unsay() { if (!isSaid()) return; if (canFloat) said.hidePopover(); else said.hidden = true; }
+
 /** `undo` takes back what was just done. */
 function say(text, undo) {
-  said.replaceChildren(text, ...(undo ? [h("button", { onclick: () => { said.hidePopover(); undo(); } }, "Undo")] : []));
-  // As a popover it's also seen above an open photo or question.
-  if (said.matches(":popover-open")) said.hidePopover();
-  said.showPopover();
+  said.replaceChildren(text, ...(undo ? [h("button", { onclick: () => { unsay(); undo(); } }, "Undo")] : []));
+  unsay();
+  if (canFloat) said.showPopover(); else said.hidden = false;
   clearTimeout(quiet);
-  quiet = setTimeout(() => { if (said.matches(":popover-open")) said.hidePopover(); }, undo ? 15_000 : 5000);
+  quiet = setTimeout(unsay, undo ? 15_000 : 5000);
 }
 
 /** Takes back what was only said while waiting. */
-function hush(text) { if (said.textContent === text && said.matches(":popover-open")) said.hidePopover(); }
+function hush(text) { if (said.textContent === text) unsay(); }
+
+/** What they need to read: it stays until they say so. */
+const tell = ([title, text]) => asked(title, text, [["OK", ""]]);
 
 function wordsFor(error) {
   if (error?.kind === "offline") return "No connection. Try again.";
@@ -91,14 +108,21 @@ function show(title, ...content) {
   page.replaceChildren(...content.filter(Boolean));
   for (const image of page.querySelectorAll("img")) if (image.picture) watcher.observe(image);
   page.removeAttribute("aria-busy");
+  // A new page starts at its name, for a screen reader and the keyboard too.
+  const name = page.querySelector("h1");
+  if (name && document.activeElement === document.body && !document.querySelector("dialog[open]")) {
+    name.tabIndex = -1;
+    name.focus({ preventScroll: true });
+  }
 }
 
 const waiting = () => show("", h("p", { class: "middle small", role: "status" }, "One moment…"));
 
-function failed(error, again) {
+function failed(error, again, hasWayOut) {
   if (error?.kind === "signed-out") return;
   console.error(error);
-  show("", h("div", { class: "middle" }, h("p", {}, wordsFor(error)), h("button", { class: "button", onclick: again }, "Try Again")));
+  show("", h("div", { class: "middle" }, h("p", {}, wordsFor(error)), h("button", { class: "button", onclick: again }, "Try Again"),
+    hasWayOut && h("button", { class: "button second", onclick: () => go(null, true) }, "Your Page")));
 }
 
 let windows = 0;
@@ -244,7 +268,7 @@ async function draw() {
   const at = place();
   if (!me) return signInPage();
   const id = at.get("a");
-  if (viewer && (!at.get("p") || album?.id !== id)) closeViewer();
+  const left = viewer && (!at.get("p") || album?.id !== id) ? closeViewer() : null;
   if (!id) return at.has("all") ? allAlbumsPage() : albumsPage();
   // Old: photos were added while one was open large.
   const isOld = album?.id === id && album.isOld && !at.get("p");
@@ -253,58 +277,103 @@ async function draw() {
   if (album?.id !== id) return;
   if (at.get("p") && place().get("p") === at.get("p")) openViewer(at.get("p"));
   else if (album.isChanged && !at.get("p")) drawAlbum();
+  // Back at the photo they last saw, not at the top.
+  if (left && !viewer) page.querySelector(`.grid [data-id="${left}"]`)?.focus();
 }
+// Back from Google, or from another page: the browser may show this one as it
+// was left, with a button that's still waiting, or from before signing out.
+window.addEventListener("pageshow", (event) => { if (event.persisted && (!me || !same(server.me()?.id, me.id))) location.reload(); });
 
 // MARK: - Signing in
 
 const brand = () => document.getElementById("brand").content.cloneNode(true);
 
-function signInPage(invite = null, problem = null) {
+/** The invitation in the address. It stays there until someone is signed in:
+    "Open in browser" and a reload take only the address along. */
+function invitation() {
+  const code = (place().get("c") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return CODE.test(code) ? code : null;
+}
+/** The post and photo of a link from the app. */
+function linked() {
+  const [e, p] = ["e", "p"].map((name) => place().get(name)?.toLowerCase());
+  return ID.test(e) ? { e, ...(ID.test(p) ? { p } : {}) } : null;
+}
+
+function signInPage(problem = null) {
   document.body.classList.remove("inside");
+  const invite = invitation(), wanted = linked();
   const google = h("button", { class: `button ${isPhone ? "second" : ""}`, onclick: (event) => {
     event.currentTarget.disabled = true;
-    server.signIn(invite).catch(() => { say("That didn’t work. Try again."); google.disabled = false; });
+    server.signIn(invite, wanted).catch(() => { say("That didn’t work. Try again."); google.disabled = false; });
   } }, "Continue with Google");
   const outside = [
     h("p", {}, "Open this page in your browser to sign in."),
     h("button", { class: "button", onclick: async () => {
-      try { await navigator.clipboard.writeText(location.origin + (invite ? `/app/?c=${invite}` : "/app/")); say("Copied. Paste it in your browser."); } catch { say("Choose “Open in browser” in this app’s menu."); }
+      try { await navigator.clipboard.writeText(location.href); say("Copied. Paste it in your browser."); } catch { say("Choose “Open in browser” in this app’s menu."); }
     } }, "Copy Link"),
   ];
   show(invite ? "You’re invited" : "Sign in", h("div", { class: "middle start" },
     h("div", { class: "brand" }, brand()),
     h("h1", {}, invite ? "You’re invited" : "Shared photo albums."),
-    h("p", {}, invite ? "To a private photo album." : "Private. Invite only."),
+    h("p", {}, invite ? "To a private photo album. People in it see your name." : "Private. Invite only."),
     problem === "stopped" && h("p", { class: "problem" }, "You stopped signing in. Try again when you’re ready."),
     problem === "failed" && h("p", { class: "problem" }, "Signing in didn’t work. Try again."),
     isPhone && h("a", { class: "button", href: invite ? `/join/?c=${invite}` : "https://apps.apple.com/app/id6789758298" }, "Get the App"),
     isInsideAnotherApp ? outside : google,
-    isApple && h("p", { class: "small" }, "Have the Bumbs app? Use that. Signing in here can make a second account."),
+    h("p", { class: "small" }, "Already use Bumbs on an iPhone or iPad? First add Google there, under Settings, Ways to Sign In."),
     h("p", { class: "small" }, h("a", { href: "/privacy/" }, "Privacy")),
   ));
 }
 
-const refusal = (error) => /expired|limit/i.test(error.message) ? "That code has ended. Ask for a new one."
-  : /invalid/i.test(error.message) ? BAD_CODE : wordsFor(error);
+/** What's wrong with the code, or null if it's something else. */
+const refusal = (error) => /expired|limit/i.test(error.message) ? ["That code has ended", "Ask for a new one."] : /invalid/i.test(error.message) ? BAD_CODE : null;
+
+/** Already in it, and allowed to see its codes: nothing to ask or use up. */
+const joined = async (code) => (await server.rows("invites", { select: "archive_id", code: `eq.${code}`, limit: 1 }))[0]?.archive_id;
 
 async function join(code) {
   waiting();
+  // In the address until it's done: a bad connection doesn't lose it.
+  history.replaceState(history.state, "", `/app/?c=${code}`);
+  const isElsewhere = () => !me || invitation() !== code;
   try {
-    // Already in it, and allowed to see its codes: nothing to use up.
-    const [mine] = await server.rows("invites", { select: "archive_id", code: `eq.${code}`, limit: 1 });
-    const id = mine?.archive_id ?? await server.run("redeem_invite", { p_code: code });
+    const id = await joined(code) ?? await server.run("redeem_invite", { p_code: code });
     albums = null;
-    return go({ a: id }, true);
+    if (isElsewhere()) return draw();
+    await loadAlbums();
+    if (isElsewhere()) return;
+    if (!albums.some((one) => one.id === id)) { await go(null, true); return tell(["This album was deleted", "Only its owner can bring it back."]); }
+    // Their page stays underneath, or the phone's back button leads to Google.
+    history.replaceState(history.state, "", "/app/");
+    return go({ a: id });
   } catch (error) {
-    if (error.kind === "signed-out") return;
+    if (error.kind === "signed-out" || isElsewhere()) return;
+    const words = refusal(error);
+    if (!words) return failed(error, () => join(code), true);
     await go(null, true);
-    say(refusal(error));
+    return tell([words[0], `${words[1]}${albums?.length ? " If you’re in the album already, it’s on your page." : ""}`]);
   }
 }
 
 async function wantsToJoin(code) {
-  const answer = await asked("You’re invited", "Join this private album? People in it see your name.", [["Join", "yes"], ["Not Now", "", "second"]]);
-  return answer ? join(code) : go(null, true);
+  waiting();
+  if (await joined(code).catch(() => null)) return join(code);
+  history.replaceState(null, "", "/app/");
+  await draw();
+  if (me && await asked("You’re invited", "Join this private album? People in it see your name.", [["Join", "yes"], ["Not Now", "", "second"]])) return join(code);
+}
+
+/** A link to a post or photo from the app. */
+async function openLinked({ e, p }) {
+  waiting();
+  try {
+    const [post] = await server.rows("entries", { select: "archive_id", id: `eq.${e}` });
+    const [first] = post && !p ? await server.rows("entry_media", { select: "id", entry_id: `eq.${e}`, hidden_at: "is.null", order: "sort_order.asc", limit: 1 }) : [];
+    if (post) return go({ a: post.archive_id, ...(p ?? first ? { p: p ?? first.id } : {}) }, true);
+    await go(null, true);
+    return tell(["You can’t see this", "It’s gone, or in an album you’re not in."]);
+  } catch (error) { failed(error, () => openLinked({ e, p }), true); }
 }
 
 async function enterCode() {
@@ -312,7 +381,7 @@ async function enterCode() {
   const answer = await asked("Join with a Code", "Paste the link, or type the code.", [["Join", "yes"], ["Cancel", "", "second"]], field);
   if (!answer) return;
   const code = make.findCode(field.value);
-  if (!CODE.test(code)) return say(BAD_CODE);
+  if (!CODE.test(code)) return tell(BAD_CODE);
   return join(code);
 }
 
@@ -394,7 +463,8 @@ async function albumsPage() {
 
 /** Someone who used Apple on an iPhone has another account there. */
 async function beenHere() {
-  if (await asked("Been here before?", "If you signed in with Apple in the app, your albums are in that account. To open them here: delete this empty account. Then, in the app, open Settings, Ways to Sign In, and add Google.", [["Delete This Account", "yes", "danger"], ["Cancel", "", "second"]])) await deleteAccount();
+  const isEmpty = albums && !albums.length && !deleted.length;
+  if (await asked("Been here before?", `If you signed in with Apple in the app, your albums are in that account. To open them here: delete this ${isEmpty ? "empty " : ""}account. Then, in the app, open Settings, Ways to Sign In, and add Google.${isEmpty ? "" : " To come back to the albums here, you’ll need an invitation."}`, [["Delete This Account", "yes", "danger"], ["Cancel", "", "second"]])) await deleteAccount();
 }
 
 // MARK: - All albums
@@ -428,7 +498,7 @@ async function allAlbumsPage() {
 }
 
 async function everyAlbum() {
-  const MEDIA = "id,storage_path,media_type,added_by,created_at,captured_at,entries!inner(created_by)";
+  const MEDIA = "id,storage_path,media_type,added_by,created_at,captured_at,entries!inner(created_by,entry_date)";
   const [shelves, filed] = await Promise.all([
     server.every("buckets", { select: "*", order: "id.asc" }),
     server.every("media_buckets", { select: `bucket_id,entry_media!inner(${MEDIA})`, "entry_media.hidden_at": "is.null", "entry_media.entries.hidden_at": "is.null", "entry_media.entries.deleted_at": "is.null", order: "bucket_id.asc,media_id.asc" }),
@@ -438,7 +508,7 @@ async function everyAlbum() {
   const homes = new Map(albums.map((one) => [one.id, one]));
   const latest = (some, made) => Math.max(...some.map((one) => Date.parse(one.created_at)), Date.parse(made ?? "") || 0);
   const all = shelves.filter((one) => homes.has(one.archive_id)).map((one) => {
-    const some = (inside.get(one.id) ?? []).sort((a, b) => Date.parse(b.captured_at ?? b.created_at) - Date.parse(a.captured_at ?? a.created_at));
+    const some = (inside.get(one.id) ?? []).sort((a, b) => takenOn(b, b.entries) - takenOn(a, a.entries));
     const picture = some.find((media) => media.id === one.cover_media_id) ?? some.find((media) => media.media_type !== "video") ?? some[0];
     return { name: one.name, place: homes.get(one.archive_id).name, at: latest(some, one.created_at), query: { a: one.archive_id, s: one.id }, picture: async () => picture };
   });
@@ -497,7 +567,7 @@ async function account() {
   let name = "";
   try { name = (await server.rows("users", { select: "display_name", id: `eq.${me.id}` }))[0]?.display_name ?? ""; } catch (error) { return say(wordsFor(error)); }
   const field = h("input", { name: "name", value: name, maxlength: "80", autocomplete: "name" });
-  const answer = await asked("Your Account", null, [["Save", "save"], ["Sign Out", "out", "second"], ["Delete Account…", "delete", "danger"], ["Cancel", "", "second"]],
+  const answer = await asked("Your Account", null, [["Save", "save"], ["Sign Out", "out", "second"], ["Sign Out Everywhere…", "all", "second"], ["Been Here Before?", "before", "second"], ["Delete Account…", "delete", "danger"], ["Cancel", "", "second"]],
     h("label", {}, "Name others see", field));
   try {
     if (answer === "save") {
@@ -507,12 +577,17 @@ async function account() {
       albums = null;
       say("Saved.");
       if (!place().toString()) await albumsPage();
-    } else if (answer === "out") {
+    } else if (answer === "out" || answer === "all") {
       if (sending) return say("Your photos are still being added.");
+      if (answer === "all") {
+        if (!await asked("Sign out everywhere?", "On every phone and computer, within about an hour.", [["Sign Out Everywhere", "yes"], ["Cancel", "", "second"]])) return;
+        await server.signOut(true);
+      }
       me = null;
       await server.signOut();
       leave();
-    } else if (answer === "delete") await deleteAccount();
+    } else if (answer === "before") await beenHere();
+    else if (answer === "delete") await deleteAccount();
   } catch (error) { say(wordsFor(error)); }
 }
 
@@ -550,7 +625,7 @@ window.addEventListener("storage", () => {
 
 // MARK: - One album
 
-const ENTRY = "id,title,story_text,entry_date,created_by,created_at,users!created_by(display_name,is_deleted),"
+const ENTRY = "id,title,story_text,entry_date,end_date,created_by,created_at,users!created_by(display_name,is_deleted),"
   + "entry_media(id,storage_path,media_type,width,height,hidden_at,captured_at,sort_order,added_by,created_at,users!added_by(display_name,is_deleted),media_buckets(bucket_id),media_people(person_id))";
 
 const nameOf = (user) => user?.display_name || (user?.is_deleted ? "Former member" : "Someone");
@@ -576,7 +651,7 @@ async function openAlbum(id, isQuiet) {
     // Newest post first, for the cover.
     const posts = all.filter((post) => !isBlocked(post.created_by)).map((post) =>
       post.entry_media.filter((media) => !media.hidden_at && !isBlocked(media.added_by))
-        .map((media) => ({ ...media, post, date: new Date(media.captured_at ?? media.created_at) })).sort((a, b) => a.sort_order - b.sort_order)).filter((some) => some.length);
+        .map((media) => ({ ...media, post, date: takenOn(media, post) })).sort((a, b) => a.sort_order - b.sort_order)).filter((some) => some.length);
     const items = posts.flat().sort((a, b) => b.date - a.date || a.sort_order - b.sort_order);
     album = { id, group, members, shelves, posts, items, people: named, shelf: shelves.some((one) => one.id === shelf) ? shelf : null, hearts: isQuiet && album?.id === id ? album.hearts : new Map(), role: members.find((one) => same(one.user_id, me.id))?.role ?? "viewer" };
     drawAlbum();
@@ -598,8 +673,15 @@ async function loadHearts(into) {
   if (viewer && album === into) viewer.settle();
 }
 
-const shown = () => album.shelf ? album.items.filter((one) => one.media_buckets?.some((b) => b.bucket_id === album.shelf)) : album.items;
-const label = (item) => `${item.media_type === "video" ? "Video" : "Photo"} by ${nameOf(item.users)}, ${written(item.date)}`;
+const onPage = () => album.shelf ? album.items.filter((one) => one.media_buckets?.some((b) => b.bucket_id === album.shelf)) : album.items;
+/** In the order someone gave an album by hand. What isn't in it comes after. */
+function shown() {
+  const order = onShelf()?.photo_order, list = onPage();
+  if (!order?.length) return list;
+  const places = new Map(order.map((id, i) => [id, i])), at = (one) => places.get(one.id) ?? places.size;
+  return [...list].sort((a, b) => at(a) - at(b));
+}
+const label = (item) => `${item.media_type === "video" ? "Video" : "Photo"} by ${nameOf(item.users)}, ${dayOfPhoto(item, item.post)}`;
 
 const onShelf = () => album.shelves.find((one) => one.id === album.shelf);
 const canAdd = () => album.role === "owner" || album.role === "contributor";
@@ -608,7 +690,7 @@ const canAdd = () => album.role === "owner" || album.role === "contributor";
     in an album. In a collection a wide one, and not from the newest post if
     there's another. Never a film if there's a photo. */
 function coverPhoto() {
-  const { group, items, posts } = album, list = shown(), isPhoto = (one) => one.media_type !== "video";
+  const { group, items, posts } = album, list = onPage(), isPhoto = (one) => one.media_type !== "video";
   const chosen = album.shelf ? onShelf().cover_media_id : group.metadata?.about?.cover_media_id;
   const first = list.find((one) => one.id === chosen);
   if (first && (isPhoto(first) || isAlbum(group))) return first;
@@ -650,7 +732,7 @@ function drawAlbum() {
     if (answer === "album") newShelf();
   };
   const words = shelf ? shelf.note : group.description;
-  const showShelf = (id) => () => { goShelf(id); drawAlbum(); };
+  const showShelf = (id) => () => { goShelf(id); drawAlbum(); page.querySelector(".shelves [aria-pressed=true]")?.focus({ preventScroll: true }); };
   show(shelf?.name ?? group.name,
     h("header", { class: "bar over" },
       h("button", { class: "round", "aria-label": isFromAll ? "Albums" : "Your Page", onclick: () => go(isFromAll ? { all: 1 } : null) }, "‹"),
@@ -664,7 +746,7 @@ function drawAlbum() {
     words && h("p", { class: "about" }, words),
     shelves.length > 0 && h("div", { class: "shelves", role: "group", "aria-label": "Albums" },
       [{ id: null, name: "All" }, ...shelves].map((one) => h("button", { "aria-pressed": String(album.shelf === one.id), onclick: showShelf(one.id) }, one.name))),
-    list.length ? h("ul", { class: "grid" }, list.map((item) => h("li", {}, h("button", { "aria-label": label(item), onclick: () => go({ a: album.id, p: item.id }) },
+    list.length ? h("ul", { class: "grid" }, list.map((item) => h("li", {}, h("button", { "aria-label": label(item), "data-id": item.id, onclick: () => go({ a: album.id, p: item.id }) },
       picture(item, "thumb"), item.media_type === "video" ? h("span", { class: "video", "aria-hidden": "true" }, "▶") : server.isLive(item) && h("span", { class: "video" }, icon("live"))))))
       : mayAdd ? h("div", { class: "first-steps" },
         h("button", { class: "button", onclick: addPhotos }, icon("photo"), "Add Photos"),
@@ -829,7 +911,7 @@ async function showHidden() {
   let photos, posts;
   try {
     [photos, posts] = await Promise.all([
-      server.every("entry_media", { select: `${MEDIA},hidden_by,entries!inner(archive_id,created_by)`, "entries.archive_id": `eq.${into.id}`, "entries.deleted_at": "is.null", "entries.hidden_at": "is.null", hidden_at: "not.is.null", order: "hidden_at.desc,id.asc" }),
+      server.every("entry_media", { select: `${MEDIA},hidden_by,entries!inner(archive_id,created_by,entry_date,end_date)`, "entries.archive_id": `eq.${into.id}`, "entries.deleted_at": "is.null", "entries.hidden_at": "is.null", hidden_at: "not.is.null", order: "hidden_at.desc,id.asc" }),
       server.every("entries", { select: `id,title,created_by,hidden_by,users!created_by(display_name,is_deleted),entry_media(${MEDIA})`, archive_id: `eq.${into.id}`, deleted_at: "is.null", hidden_at: "not.is.null", order: "hidden_at.desc,id.asc" }),
     ]);
   } catch (error) { return say(wordsFor(error)); }
@@ -848,7 +930,7 @@ async function showHidden() {
     return line;
   };
   list.append(...posts.map((one) => row(one.entry_media[0], one.title || `Post by ${nameOf(one.users)}`, null, one.hidden_by, () => server.run("hide_post", { p_post: one.id, p_hidden: false }))),
-    ...photos.map((one) => row(one, `By ${nameOf(one.users)}`, written(new Date(one.captured_at ?? one.created_at)), one.hidden_by, () => server.hide([one.id], false))));
+    ...photos.map((one) => row(one, `By ${nameOf(one.users)}`, dayOfPhoto(one, one.entries), one.hidden_by, () => server.hide([one.id], false))));
   if (!list.childElementCount) list.append(h("li", {}, "No hidden photos."));
   await asked("Hidden Photos", null, [["Done", ""]], list);
   if (isChanged && album === into) await openAlbum(into.id, true);
@@ -884,7 +966,7 @@ function openViewer(id) {
   const day = h("strong"), count = h("span", { class: "small" }), who = h("p", { class: "who" }), names = h("p", {}), story = h("p", { class: "story" }), loved = h("p", { class: "small" });
   const box = h("dialog", { class: "viewer", "aria-label": "Photo" }, track,
     h("div", { class: "bar over" }, h("button", { class: "round", "aria-label": "Close", onclick: out }, "✕"),
-      h("p", { class: "when" }, day, count), h("div", {}, heart, h("button", { class: "round", "aria-label": "More", onclick: photoMenu }, "•••"))),
+      h("p", { class: "when", "aria-live": "polite" }, day, count), h("div", {}, heart, h("button", { class: "round", "aria-label": "More", onclick: photoMenu }, "•••"))),
     h("button", { class: "round side left", "aria-label": "Previous", onclick: () => move(-1) }, "‹"),
     h("button", { class: "round side right", "aria-label": "Next", onclick: () => move(1) }, "›"),
     h("div", { class: "under" }, names, story, loved, who));
@@ -907,7 +989,7 @@ function openViewer(id) {
       frame.append(frame.image);
       if (server.isLive(item)) frame.stop = moves(frame, item);
     }
-    const { image, asked } = frame, large = innerWidth * devicePixelRatio > 1300 ? "full" : "med";
+    const { image, asked } = frame, large = (matchMedia("(hover: none)").matches ? Math.min(innerWidth, innerHeight) : innerWidth) * devicePixelRatio > 1500 ? "full" : "med";
     for (const size of isFilm ? ["thumb"] : large === "med" || i === at ? ["thumb", large] : ["thumb"]) {
       if (asked.has(size)) continue;
       asked.add(size);
@@ -930,7 +1012,14 @@ function openViewer(id) {
     frame.isFilm = true;
     try {
       // Nothing of it is loaded before a tap.
-      const film = h("video", { playsinline: true, preload: "none", src: await server.videoLink(item) }), start = h("button", { class: "round play", "aria-label": "Play", onclick: () => film.play().catch(() => {}) }, "▶");
+      const film = h("video", { playsinline: true, preload: "none", src: await server.videoLink(item) }), start = h("button", { class: "round play", "aria-label": "Play", onclick: async () => {
+        try {
+          // Its link ends after an hour. A good one comes from memory.
+          const now = await server.videoLink(item);
+          if (film.src !== now || film.error) film.src = now;
+          await film.play();
+        } catch (error) { if (error.name !== "AbortError" && film.isConnected) say(wordsFor(error)); }
+      } }, "▶");
       film.addEventListener("play", () => { start.hidden = film.controls = true; });
       film.addEventListener("ended", () => { film.currentTime = 0; start.hidden = film.controls = false; });
       if (urls.get(i)) film.poster = urls.get(i)[0];
@@ -957,7 +1046,7 @@ function openViewer(id) {
     heart.textContent = mine ? "♥" : "♡";
     heart.setAttribute("aria-label", "Love");
     heart.setAttribute("aria-pressed", String(mine));
-    day.textContent = written(item.date);
+    day.textContent = dayOfPhoto(item, item.post);
     count.textContent = `${at + 1} of ${list.length}`;
     who.textContent = `Added by ${nameOf(item.users)}`;
     names.textContent = listed(peopleIn(item).map(calledHere));
@@ -965,7 +1054,7 @@ function openViewer(id) {
     const text = [item.post.title === album.group.name ? "" : item.post.title, item.post.story_text].filter(Boolean).join("\n");
     story.textContent = text;
     story.hidden = !text;
-    const lovers = hearts.map((id) => id === me.id ? "You" : album.members.find((one) => same(one.user_id, id))).filter(Boolean).map((one) => one === "You" ? one : nameOf(one.users));
+    const lovers = hearts.filter((id) => !isBlocked(id)).map((id) => id === me.id ? "You" : album.members.find((one) => same(one.user_id, id))).filter(Boolean).map((one) => one === "You" ? one : nameOf(one.users));
     loved.textContent = lovers.length ? `♥ ${lovers.join(", ")}` : "";
     loved.hidden = !lovers.length;
     box.querySelector(".left").hidden = at === 0;
@@ -1021,7 +1110,7 @@ function openViewer(id) {
     } catch (error) { say(wordsFor(error)); }
   }
 
-  viewer = { box, settle, close() { stay.disconnect(); for (const list of urls.values()) list.forEach((url) => URL.revokeObjectURL(url)); box.remove(); } };
+  viewer = { box, settle, close() { stay.disconnect(); const last = list[at].id; for (const list of urls.values()) list.forEach((url) => URL.revokeObjectURL(url)); box.remove(); return last; } };
   document.body.append(box);
   box.showModal();
   stay.observe(track);
@@ -1030,9 +1119,11 @@ function openViewer(id) {
   track.focus();
 }
 
+/** Gives the photo that was last seen. */
 function closeViewer() {
-  viewer?.close();
+  const last = viewer?.close();
   viewer = null;
+  return last;
 }
 
 /** A Live Photo moves while it's held, with its sound, or once by its mark.
@@ -1225,11 +1316,20 @@ async function report(item) {
 
 async function choose(files) {
   if (!files.length) return;
-  const photos = files.filter((file) => !file.type.startsWith("video/"));
-  if (!photos.length) return say("Only photos for now, no videos.");
-  const into = album, shelf = onShelf(), n = photos.length, others = into.members.length - 1;
-  const answer = await asked(shelf ? `Add ${photosIn(n)} to ${shelf.name}?` : `Add ${photosIn(n)}?`, others > 0 ? `${counted(others, "other person", "other people")} will see ${n === 1 ? "it" : "them"}.` : null, [["Add", "yes"], ["Cancel", "", "second"]]);
-  if (answer && me) send(photos, into, shelf);
+  const some = files.filter((file) => !file.type.startsWith("video/")), n = some.length;
+  if (!n) return say("Only photos for now, no videos.");
+  const into = album, shelf = onShelf(), others = into.members.length - 1, photos = [];
+  const slow = setTimeout(() => say("One moment…"), 600);
+  for (let i = 0; i < n; i += 8) photos.push(...await Promise.all(some.slice(i, i + 8).map(async (file) => ({ file, taken: await takenAt(file) }))));
+  clearTimeout(slow);
+  hush("One moment…");
+  if (!me || album?.id !== into.id) return;
+  // WhatsApp pictures and scans don't say. Without asking, they'd go under today.
+  const first = photos.map((one) => one.taken).filter(Boolean).sort((a, b) => a - b)[0], undated = photos.filter((one) => !one.taken).length;
+  const day = undated > 0 && h("input", { type: "date", name: "day", required: true, min: "1800-01-01", max: plain(new Date()), value: first && plain(first) });
+  const answer = await asked(shelf ? `Add ${photosIn(n)} to ${shelf.name}?` : `Add ${photosIn(n)}?`, others > 0 ? `${counted(others, "other person", "other people")} will see ${n === 1 ? "it" : "them"}.` : null, [["Add", "yes"], ["Cancel", "", "second"]],
+    day && [h("label", {}, `${undated === n ? "" : `${photosIn(undated)} ${undated === 1 ? "has" : "have"} no date. `}When ${undated === 1 ? "was it" : "were they"} taken?`, day), h("p", { class: "small" }, "A guess is fine.")]);
+  if (answer && me) send(inPosts(photos, day ? day.value : null), into, shelf);
 }
 
 function showProgress() {
@@ -1256,72 +1356,151 @@ async function tried(action, times = 3) {
   }
 }
 
-async function send(files, into, shelf) {
-  const person = me.id, postID = crypto.randomUUID();
-  sending = { all: files.length, done: 0 };
+/** Keeps a phone's screen on: a locked one may close the page. */
+function stayAwake() {
+  let lock = null, isOver = false;
+  const hold = async () => {
+    try {
+      if (isOver || document.hidden) return;
+      lock = await navigator.wakeLock.request("screen");
+      if (isOver) await lock.release();
+    } catch { /* Not every browser can. */ }
+  };
+  document.addEventListener("visibilitychange", hold);
+  hold();
+  return () => { isOver = true; document.removeEventListener("visibilitychange", hold); lock?.release().catch(() => {}); };
+}
+
+/** So many are written down together. A page that's closed halfway loses no more. */
+const STEP = 10;
+
+/** `posts` are from inPosts. Those that didn't work go into the same post on
+    the next try. */
+async function send(posts, into, shelf) {
+  const person = me.id, all = posts.flatMap((post) => post.photos).filter((one) => !one.isDone);
+  sending = { all: all.length, done: 0 };
   window.addEventListener("beforeunload", stayHere);
+  const rest = stayAwake();
   showProgress();
-  const rows = [], left = [], here = [];
-  let unreadable = 0, twice = 0, trouble = null;
-  try {
-    // What's already there isn't sent again. If that can't be found out, all go.
-    const known = new Map((await server.every("entry_media", { select: "id,content_hash,entries!inner(archive_id)", "entries.archive_id": `eq.${into.id}`, content_hash: "not.is.null", order: "id.asc" }).catch(() => [])).map((one) => [one.content_hash, one.id])), before = new Set(known.values());
-    const queue = files.map((file, index) => ({ file, index }));
+  const here = [], unreadable = [];
+  let added = 0, twice = 0, hidden = 0, unfiled = [], isFiled = true, trouble = null, isOver = false;
+  const step = () => { sending.done += 1; showProgress(); };
+  const isSaved = (one) => { one.isDone = one.isAdded = true; added += 1; if (shelf) unfiled.push(one.id); };
+  const file = async () => {
+    const some = unfiled;
+    unfiled = [];
+    try { if (some.length) await tried(() => server.file(some, shelf.id)); } catch (error) { unfiled.push(...some); throw error; }
+  };
+  /** Which of these the server has. */
+  const there = async (some) => new Set((await server.rows("entry_media", { select: "id", id: `in.(${some.map((one) => one.id).join(",")})` })).map((one) => one.id));
+
+  // What's already there isn't sent again. If that can't be found out, all go.
+  const known = new Map((await server.every("entry_media", { select: "id,content_hash,hidden_at,entries!inner(archive_id,hidden_at)", "entries.archive_id": `eq.${into.id}`, content_hash: "not.is.null", order: "id.asc" }).catch(() => [])).map((one) => [one.content_hash, { id: one.id, isOld: true, isHidden: Boolean(one.hidden_at || one.entries.hidden_at) }]));
+
+  // One large picture in memory at a time.
+  let turn = Promise.resolve();
+  const alone = (action) => { const mine = turn.then(action); turn = mine.catch(() => {}); return mine; };
+
+  for (const post of posts) {
+    const queue = post.photos.filter((one) => !one.isDone);
+    let ready = [], writing = Promise.resolve();
+    post.id ??= crypto.randomUUID();
+
+    const write = async () => {
+      const some = ready;
+      ready = [];
+      if (!some.length || trouble?.kind === "signed-out") return;
+      try {
+        if (server.me()?.id !== person) throw new server.Trouble("signed-out");
+        if (!post.days) {
+          const days = daysOf(post.photos, post.day);
+          await tried(() => server.add("entries", { id: post.id, archive_id: into.id, title: isAlbum(into.group) ? into.group.name : null, ...days, created_by: person }));
+          post.days = days;
+        }
+        await tried(() => server.add("entry_media", some.map((one) => one.row)));
+      } catch (error) {
+        // Only the answer may have got lost.
+        if ((await there(some).catch(() => [])).size !== some.length) { trouble = error; isOver = true; return; }
+      }
+      some.forEach(isSaved);
+      // They're safe by now, so trouble here doesn't take them back.
+      await file().catch(() => {});
+    };
     const worker = async () => {
-      for (let next; (next = queue.shift());) {
-        const { file, index } = next;
-        let ready;
-        try { ready = await prepare(file); } catch { unreadable += 1; sending.done += 1; showProgress(); continue; }
-        if (known.has(ready.hash)) { twice += 1; if (before.has(known.get(ready.hash))) here.push(known.get(ready.hash)); sending.done += 1; showProgress(); continue; }
-        const id = crypto.randomUUID(), folder = `${into.id.toLowerCase()}/${postID}`;
-        known.set(ready.hash, id);
+      for (let one; !isOver && (one = queue.shift());) {
+        let made;
+        try { made = await alone(() => prepare(one.file)); } catch { one.isDone = true; unreadable.push(one.file); step(); continue; }
+        const old = known.get(made.hash);
+        if (old) {
+          // Written down on the last try, without an answer.
+          if (old.id === one.id) isSaved(one);
+          else {
+            one.isDone = true;
+            if (old.isHidden) hidden += 1; else twice += 1;
+            if (old.isOld && !old.isHidden) here.push(old.id);
+          }
+          step();
+          continue;
+        }
+        one.id ??= crypto.randomUUID();
+        known.set(made.hash, { id: one.id });
+        const folder = `${into.id.toLowerCase()}/${post.id}`;
         try {
-          await tried(() => server.upload(`${folder}/${id}.jpg`, ready.full));
+          await tried(() => server.upload(`${folder}/${one.id}.jpg`, made.full));
           // The small ones only make it faster.
-          await Promise.allSettled([server.upload(`${folder}/med_${id}.jpg`, ready.med), server.upload(`${folder}/thumb_${id}.jpg`, ready.thumb)]);
-          rows.push({ id, entry_id: postID, storage_path: `${folder}/${id}.jpg`, media_type: "photo", width: ready.width, height: ready.height, content_hash: ready.hash, captured_at: ready.takenAt?.toISOString() ?? null, sort_order: index, added_by: person });
-        } catch (error) { left.push(file); trouble = error; known.delete(ready.hash); }
-        sending.done += 1;
-        showProgress();
+          await Promise.allSettled([server.upload(`${folder}/med_${one.id}.jpg`, made.med), server.upload(`${folder}/thumb_${one.id}.jpg`, made.thumb)]);
+          one.row = { id: one.id, entry_id: post.id, storage_path: `${folder}/${one.id}.jpg`, media_type: "photo", width: made.width, height: made.height, content_hash: made.hash, captured_at: one.taken?.toISOString() ?? null, sort_order: post.photos.indexOf(one), added_by: person };
+          ready.push(one);
+        } catch (error) {
+          trouble = error;
+          known.delete(made.hash);
+          // The others would only wait for the same.
+          if (["offline", "refused", "signed-out"].includes(error.kind)) isOver = true;
+        }
+        step();
+        if (ready.length >= STEP) await (writing = writing.then(write));
       }
     };
     await Promise.all([worker(), worker()]);
-    if (rows.length) {
-      if (server.me()?.id !== person) throw new server.Trouble("signed-out");
-      const days = rows.map((row) => row.captured_at).filter(Boolean).map((text) => plain(new Date(text))).sort();
-      const first = days[0] ?? plain(new Date()), last = days.at(-1) ?? first;
-      try {
-        await tried(() => server.add("entries", { id: postID, archive_id: into.id, title: isAlbum(into.group) ? into.group.name : null, entry_date: first, end_date: last === first ? null : last, created_by: person }));
-        await tried(() => server.add("entry_media", rows.sort((a, b) => a.sort_order - b.sort_order)));
-      } catch (error) {
-        // Only the answer may have got lost. If nothing is there, no empty
-        // post and no files stay behind. If that can't be found out, they do.
-        const isEmpty = await removeEmpty(postID).catch(() => null);
-        if (isEmpty) for (const row of rows) await server.removeFiles(row).catch(() => {});
-        if (isEmpty !== false) throw error;
-      }
+    await (writing = writing.then(write));
+
+    // Sent and not written down: no files and no empty post stay behind. If
+    // that can't be found out they do, and go again as they are.
+    const lost = post.photos.filter((one) => one.row && !one.isDone), found = lost.length > 0 && await there(lost).catch(() => null);
+    if (found) for (const one of lost) {
+      if (found.has(one.id)) { isSaved(one); continue; }
+      await server.removeFiles(one.row).catch(() => {});
+      one.id = one.row = undefined;
     }
-  } catch (error) {
-    trouble = error;
-    left.splice(0, left.length, ...files);
-    rows.length = 0;
+    const inside = post.photos.filter((one) => one.isAdded);
+    if (found && !inside.length && await removeEmpty(post.id).catch(() => false)) post.id = post.days = undefined;
+    // Some couldn't be opened, or were here already.
+    const days = inside.length > 0 && post.days && daysOf(inside, post.day);
+    if (days && (days.entry_date !== post.days.entry_date || days.end_date !== post.days.end_date)) {
+      await server.change("PATCH", "entries", { id: `eq.${post.id}`, select: "id" }, days).then(() => { post.days = days; }).catch(() => {});
+    }
+    if (isOver) break;
   }
-  // Into the album, also those that were in the collection already. They're
-  // safe by now, so trouble here doesn't take them back.
-  const filed = shelf ? [...new Set([...rows.map((row) => row.id), ...here])] : [];
-  let isFiled = true;
-  if (filed.length) await tried(() => server.file(filed, shelf.id)).catch(() => { isFiled = false; });
+
+  // Into the album, also those that were in the collection already.
+  if (shelf) unfiled = [...new Set([...unfiled, ...here])];
+  const isNew = added > 0 || unfiled.length > 0;
+  await file().catch(() => { isFiled = false; });
   sending = null;
+  rest();
   window.removeEventListener("beforeunload", stayHere);
   showProgress();
-  if (trouble?.kind === "signed-out") return;
-  if ((rows.length || filed.length) && album?.id === into.id && !viewer) await openAlbum(into.id, true);
-  else if ((rows.length || filed.length) && album?.id === into.id) album.isOld = true;
-  const notes = [rows.length && `${photosIn(rows.length)} added.`, twice && `${twice === 1 ? "1 was" : `${twice} were`} already here.`, unreadable && `${photosIn(unreadable)} can’t be opened in this browser.`, !isFiled && `Not in ${shelf.name} yet. Add them there again.`].filter(Boolean).join(" ");
-  if (left.length) {
-    const again = await asked(`${photosIn(left.length)} ${left.length === 1 ? "wasn’t" : "weren’t"} added`, `${notes} ${wordsFor(trouble)}`.trim(), [["Try Again", "yes"], ["Not Now", "", "second"]], null, true);
-    if (again && me) return send(left, into, shelf);
-  } else if (notes) say(notes);
+  const left = all.filter((one) => !one.isDone).length, isLeft = [`${photosIn(left)} ${left === 1 ? "wasn’t" : "weren’t"} added`];
+  if (trouble?.kind === "signed-out") return left && tell([...isLeft, "Sign in and add them again."]);
+  if (isNew && album?.id === into.id && !viewer) await openAlbum(into.id, true);
+  else if (isNew && album?.id === into.id) album.isOld = true;
+  const notes = [added && `${photosIn(added)} added.`, twice && `${twice === 1 ? "1 was" : `${twice} were`} already here.`, hidden && `${hidden === 1 ? "1 is" : `${hidden} are`} hidden here.`, !isFiled && `Not in ${shelf.name} yet. Add them there again.`].filter(Boolean);
+  if (unreadable.length) notes.push(`${left ? `${photosIn(unreadable.length)} can’t be opened. ` : ""}${unreadable.some((one) => /hei[cf]/i.test(one.type + one.name)) ? "This browser can’t read HEIC. For new photos, turn off “High efficiency pictures” in the camera’s settings." : "This browser can’t read the format."}`);
+  if (left) {
+    const again = await asked(...isLeft, [...notes, wordsFor(trouble)].join(" "), [["Try Again", "yes"], ["Not Now", "", "second"]], null, true);
+    if (again && me) return send(posts, into, shelf);
+  } else if (unreadable.length) await tell([`${photosIn(unreadable.length)} can’t be opened`, notes.join(" ")]);
+  else if (notes.length) say(notes.join(" "));
 }
 
 // MARK: - Start
@@ -1329,18 +1508,25 @@ async function send(files, into, shelf) {
 async function start() {
   // Inside a frame on someone else's page, a tap could be tricked.
   if (window.top !== window.self) return;
-  const at = place();
-  const invited = (at.get("c") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  let invite = CODE.test(invited) ? invited : null, problem = null, isBack = false;
-  if (invited && !invite) say(BAD_CODE);
+  const at = place(), isBroken = at.has("c") && !invitation();
+  let problem = null, isBack = false;
   if (at.has("code") || at.has("error")) {
     waiting();
     history.replaceState(null, "", "/app/");
-    try { ({ invite = null, problem = null } = await server.finishSignIn(at)); isBack = !problem; } catch { problem = "failed"; }
-  } else if (at.has("c")) history.replaceState(null, "", "/app/");
+    const said = await server.finishSignIn(at).catch(() => ({ problem: "failed" })), waited = said.invite ? { c: said.invite } : said.wanted;
+    problem = said.problem ?? null;
+    isBack = !problem;
+    if (waited) history.replaceState(null, "", `/app/?${new URLSearchParams(waited)}`);
+  }
   me = server.me();
-  if (!me) return signInPage(invite, problem);
-  if (invite) return isBack ? join(invite) : (await draw(), wantsToJoin(invite));
-  return draw();
+  const invite = invitation(), wanted = linked();
+  if (!me) signInPage(problem);
+  else if (invite) return isBack ? join(invite) : wantsToJoin(invite);
+  else if (wanted) return openLinked(wanted);
+  else {
+    if (isBroken) history.replaceState(null, "", "/app/");
+    await draw();
+  }
+  if (isBroken) tell(BAD_CODE);
 }
 start();
