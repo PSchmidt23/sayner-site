@@ -10,6 +10,15 @@
     part.hidden = part.dataset.for !== kind;
   });
 
+  // A post or photo goes along to the browser version.
+  var asked = new URLSearchParams(location.search);
+  if (/^[0-9a-f-]{36}$/i.test(asked.get("e") || "")) {
+    document.querySelectorAll("[data-open]").forEach(function (button) {
+      button.href = "/app/?e=" + asked.get("e") + (/^[0-9a-f-]{36}$/i.test(asked.get("p") || "") ? "&p=" + asked.get("p") : "");
+      button.textContent = "Open in Your Browser";
+    });
+  }
+
   // The code in the link, as text and only if it looks like one.
   var box = document.getElementById("code");
   if (!box) return;
@@ -17,6 +26,9 @@
   if (!/^[A-Z0-9-]{4,16}$/.test(code)) return;
   box.textContent = code;
   document.getElementById("code-part").hidden = kind === "android";
+  document.querySelectorAll("[data-join]").forEach(function (button) {
+    button.href = "/app/?c=" + encodeURIComponent(code);
+  });
   if (kind !== "iphone") return;
 
   // For someone who has just installed the app: this page still knows the

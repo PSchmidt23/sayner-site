@@ -21,7 +21,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Bumbs logo beside photos of a canoe trip, a dog and a wedding">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/style.css?v=e9485353">
+<link rel="stylesheet" href="/style.css?v=6fdb6af9">
 </head>
 <body>
 <header class="wide top">
@@ -34,11 +34,12 @@
   <h1>You’re invited</h1>
   <p>To a private photo album.</p>
 
-  <div class="kind" data-for="android" hidden>
-    <p>Bumbs is for iPhone and iPad. On Android, ask for a <strong>web link</strong> instead.</p>
+  <div data-for="android" hidden>
+    <a class="button" data-join href="/app/">Join in Your Browser</a>
   </div>
-  <div class="kind" data-for="computer" hidden>
-    <p>Open this link on your iPhone or iPad.</p>
+  <div data-for="computer" hidden>
+    <a class="button" data-join href="/app/">Join in Your Browser</a>
+    <p class="small">Have an iPhone or iPad? Open this link there.</p>
   </div>
 
   <div data-for="iphone">
@@ -48,6 +49,7 @@
       <button class="plain" id="copy" type="button">Copy invitation</button>
       <p class="small" id="copied" role="status"></p>
     </div>
+    <p class="small">Can’t get the app? <a data-join href="/app/">Join in Your Browser</a></p>
   </div>
 
   <div id="code-part" hidden>
@@ -58,6 +60,6 @@
   <p class="note"><a href="/support/">Help</a></p>
   </div>
 </main>
-<script src="/links.js?v=0f7874cb"></script>
+<script src="/links.js?v=50e0689c"></script>
 </body>
 </html>
