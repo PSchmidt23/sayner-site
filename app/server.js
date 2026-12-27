@@ -5,7 +5,7 @@ import { SERVER, KEY, MEDIA } from "./config.js";
 const HERE = location.origin + "/app/";
 const SESSION = "bumbs.session", STARTED = "bumbs.start", CACHE = "bumbs-photos";
 // What was just made here: see make.js. Goes with the sign-in.
-const NOTES = ["bumbs.new", "bumbs.links"];
+const NOTES = ["bumbs.new"];
 
 /** kind: "offline", "signed-out", "refused", "gone" or "server". */
 export class Trouble extends Error {
@@ -95,6 +95,7 @@ async function access(refused) {
 async function forget() {
   for (const key of [SESSION, ...NOTES]) write(key, null);
   links.clear();
+  faces.clear();
   try { await caches.delete(CACHE); } catch { /* No saved photos on this browser. */ }
 }
 
@@ -153,14 +154,25 @@ export async function add(table, row, isStrict) {
   }
 }
 
-/** Puts photos in an album. Those that are in it already are fine. */
-export async function file(photos, album) {
-  for (let i = 0; i < photos.length; i += 100) {
-    await call(`${SERVER}/rest/v1/media_buckets?on_conflict=media_id,bucket_id`, {
-      method: "POST", headers: { ...json, Prefer: "return=minimal,resolution=ignore-duplicates" },
-      body: JSON.stringify(photos.slice(i, i + 100).map((id) => ({ media_id: id, bucket_id: album }))),
+/** Rows that only tie two things together. Those that are there already are fine. */
+export async function pair(table, all) {
+  for (let i = 0; i < all.length; i += 100) {
+    await call(`${SERVER}/rest/v1/${table}?on_conflict=${Object.keys(all[0])}`, {
+      method: "POST", headers: { ...json, Prefer: "return=minimal,resolution=ignore-duplicates" }, body: JSON.stringify(all.slice(i, i + 100)),
     });
   }
+}
+
+/** Puts photos in an album. */
+export const file = (photos, album) => pair("media_buckets", photos.map((id) => ({ media_id: id, bucket_id: album })));
+
+/** Out of sight for everyone in the collection, or back. The server leaves out
+    those they may not change, and gives the ids of the others. */
+export async function hide(photos, isHidden) {
+  const done = [];
+  for (let i = 0; i < photos.length; i += 100) done.push(...await run("hide_photos", { p_photos: photos.slice(i, i + 100), p_hidden: isHidden }));
+  if (!done.length) throw new Trouble("refused");
+  return done;
 }
 
 /** Changes or removes, and says how many rows it was: none means not allowed. */
@@ -198,21 +210,21 @@ const pathFor = (media, size) => size === "full" ? media.storage_path : small(me
 const links = new Map();
 let wanted = null;
 
-function link(path) {
-  const known = links.get(path);
+function link(path, bucket = "media") {
+  const known = links.get(`${bucket}/${path}`);
   if (known && known.until > Date.now()) return Promise.resolve(known.url);
   if (!wanted) {
-    wanted = new Map();
-    setTimeout(() => { const all = wanted; wanted = null; sign(all); }, 25);
+    wanted = {};
+    setTimeout(() => { const all = wanted; wanted = null; for (const [bucket, paths] of Object.entries(all)) sign(bucket, paths); }, 25);
   }
   return new Promise((done, fail) => {
-    const list = wanted.get(path) ?? [];
+    const paths = wanted[bucket] ??= new Map(), list = paths.get(path) ?? [];
     list.push({ done, fail });
-    wanted.set(path, list);
+    paths.set(path, list);
   });
 }
 
-async function sign(all) {
+async function sign(bucket, all) {
   const paths = [...all.keys()];
   // Cloudflare looks at 40 albums at once, and every path can be from another.
   const most = MEDIA ? 40 : 100;
@@ -222,15 +234,15 @@ async function sign(all) {
       const until = Date.now() + 50 * 60_000;
       const found = new Map();
       if (MEDIA) {
-        const answer = await (await call(`${MEDIA}/v1/sign`, { method: "POST", headers: json, body: JSON.stringify({ bucket: "media", paths: some }) })).json();
+        const answer = await (await call(`${MEDIA}/v1/sign`, { method: "POST", headers: json, body: JSON.stringify({ bucket, paths: some }) })).json();
         for (const [path, url] of Object.entries(answer.urls)) found.set(path, new URL(url, MEDIA).href);
       } else {
-        const answer = await (await call(`${SERVER}/storage/v1/object/sign/media`, { method: "POST", headers: json, body: JSON.stringify({ expiresIn: 3600, paths: some }) })).json();
+        const answer = await (await call(`${SERVER}/storage/v1/object/sign/${bucket}`, { method: "POST", headers: json, body: JSON.stringify({ expiresIn: 3600, paths: some }) })).json();
         for (const one of answer) if (one.signedURL) found.set(one.path, `${SERVER}/storage/v1${one.signedURL}`);
       }
       for (const path of some) {
         const url = found.get(path);
-        if (url) links.set(path, { url, until });
+        if (url) links.set(`${bucket}/${path}`, { url, until });
         for (const { done, fail } of all.get(path)) url ? done(url) : fail(new Trouble("gone"));
       }
     } catch (error) {
@@ -240,6 +252,18 @@ async function sign(all) {
 }
 
 export const videoLink = (media) => link(media.storage_path);
+
+/** A Live Photo has a short film beside it, and only its name says so. */
+export const isLive = (media) => media.media_type !== "video" && media.storage_path.endsWith("_live.jpg");
+export const filmLink = (media) => link(media.storage_path.replace(/jpg$/, "mp4"));
+
+// Someone's own picture. A new one has the same name, so it's never kept for
+// longer than this page is open.
+const faces = new Map();
+export function face(path) {
+  if (!faces.has(path)) faces.set(path, link(path, "avatars").then(ask).then((answer) => { if (!answer.ok) throw new Trouble("gone"); return answer.blob(); }).catch((error) => { faces.delete(path); throw error; }));
+  return faces.get(path);
+}
 export const video = (media) => fetched(media.storage_path, false);
 
 /** The file itself. Small copies are kept in the browser until signing out,
@@ -277,9 +301,12 @@ export async function removeMyPicture() {
   else await call(`${SERVER}/storage/v1/object/avatars`, { method: "DELETE", headers: json, body: JSON.stringify({ prefixes: [path] }) });
 }
 
+/** With the small ones, what older versions kept, and a Live Photo's film. */
 export async function removeFiles(media) {
-  const full = small(media.storage_path, "full").replace(/jpg$/, "");
-  const paths = [media.storage_path, small(media.storage_path, "thumb"), small(media.storage_path, "med"), full + "heic", full + "jpg", full + "png"];
+  const [, name, ending] = /^(.*?)(?:_live)?\.(\w+)$/.exec(media.storage_path);
+  const photos = ending === "jpg" ? [`${name}.jpg`, `${name}_live.jpg`] : [media.storage_path];
+  const full = small(`${name}.jpg`, "full").replace(/jpg$/, "");
+  const paths = [...photos.flatMap((path) => [path, small(path, "thumb"), small(path, "med")]), ...(ending === "jpg" ? [`${name}_live.mp4`] : []), full + "heic", full + "jpg", full + "png"];
   if (MEDIA) await Promise.all(paths.map((path) => call(`${MEDIA}/v1/o/media/${inPath(path)}`, { method: "DELETE" })));
   else await call(`${SERVER}/storage/v1/object/media`, { method: "DELETE", headers: json, body: JSON.stringify({ prefixes: paths }) });
 }

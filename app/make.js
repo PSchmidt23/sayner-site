@@ -4,7 +4,7 @@
 import * as server from "./server.js";
 
 const { kept, keep } = server;
-const NEW = "bumbs.new", LINKS = "bumbs.links";
+const NEW = "bumbs.new";
 const SITE = "https://sayner.app";
 const MINUTES = 60_000, HOUR = 60 * MINUTES;
 export const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -122,22 +122,25 @@ export const newCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map(
 export const linkFor = (code) => `${SITE}/join/?c=${code}`;
 export const hasEnded = (one) => (one.expires_at && Date.parse(one.expires_at) <= Date.now()) || (one.max_uses && one.use_count >= one.max_uses);
 
-const INVITE = "id,code,role,expires_at,max_uses,use_count";
+const INVITE = "id,code,role,expires_at,max_uses,use_count,created_by";
 export const invitesOf = (archive) => server.every("invites", { select: INVITE, archive_id: `eq.${archive}`, order: "created_at.desc,id.asc" });
 
-/** An invitation to all of it. `isBrief` is for a code to scan: anyone who
-    photographs it could use it, so it ends after an hour.
-    One made here before is used again. One from the app may be meant for
-    someone on a list there, so it isn't. */
+/** The last moment of the 30th day from now, as in the app. */
+const inAMonth = () => { const day = new Date(); return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 31); };
+
+/** An invitation to all of it. A new link each time: an older one may be meant
+    for someone else. `isBrief` is for a code to scan: anyone who photographs it
+    could use it, so it ends after an hour, and it's the same one while half of
+    that is left. */
 export async function invitation(archive, role, isBrief) {
-  const mine = kept(LINKS) ?? [], now = Date.now();
-  const again = (await invitesOf(archive)).find((one) => mine.includes(one.id) && one.role === role && !hasEnded(one)
-    && (isBrief ? one.expires_at && Date.parse(one.expires_at) - now > HOUR / 2 : !one.expires_at));
-  if (again) return again;
+  if (isBrief) {
+    const left = (one) => Date.parse(one.expires_at ?? "") - Date.now();
+    const again = (await invitesOf(archive)).find((one) => one.role === role && !one.max_uses && left(one) > HOUR / 2 && left(one) <= HOUR);
+    if (again) return again;
+  }
+  const ends = isBrief ? new Date(Date.now() + HOUR) : inAMonth();
   for (let left = 3; ; left--) {
-    const row = { id: crypto.randomUUID(), archive_id: archive, code: newCode(), created_by: server.me().id, role, ...(isBrief ? { expires_at: new Date(now + HOUR).toISOString() } : {}) };
-    // Before asking, so that one whose answer got lost is found next time.
-    keep(LINKS, [...(kept(LINKS) ?? []), row.id].slice(-200));
+    const row = { id: crypto.randomUUID(), archive_id: archive, code: newCode(), created_by: server.me().id, role, expires_at: ends.toISOString() };
     try {
       await server.add("invites", row, true);
       return row;
